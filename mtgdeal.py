@@ -81,19 +81,25 @@ def http(url: str, method="GET", data=None, headers=None, timeout=30, retries=3)
         hdr["Content-Type"] = "application/json; charset=utf-8"
     last = None
     for attempt in range(retries):
+        final = attempt == retries - 1
         try:
             req = urllib.request.Request(url, data=body, headers=hdr, method=method)
             with urllib.request.urlopen(req, timeout=timeout) as r:
                 return json.loads(r.read().decode("utf-8"))
         except urllib.error.HTTPError as e:
             last = e
-            if e.code in (429, 500, 502, 503, 504):
-                time.sleep(1.5 * (attempt + 1) ** 2)
+            if e.code in (429, 500, 502, 503, 504) and not final:
+                try:  # be polite: honour Retry-After when the shop sends one
+                    wait = min(10.0, float(e.headers.get("Retry-After") or 0))
+                except ValueError:
+                    wait = 0
+                time.sleep(wait or 1.5 * (attempt + 1) ** 2)
                 continue
             raise
         except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as e:
             last = e
-            time.sleep(1.5 * (attempt + 1))
+            if not final:
+                time.sleep(1.5 * (attempt + 1))
     raise RuntimeError(f"request failed: {url}: {last}")
 
 
@@ -210,7 +216,7 @@ class Sabai(Store):
     name = "sabai"
     BASE = "https://sabaicards.com"
 
-    def __init__(self, cache: Cache, workers=8):
+    def __init__(self, cache: Cache, workers=3):  # Sabai's search is heavy on their side: keep it low
         self.cache, self.workers = cache, workers
 
     _ver = ("", 0.0)  # (inertia version, fetched at) — shared by every instance in this process
@@ -233,13 +239,17 @@ class Sabai(Store):
             while True:
                 q = urllib.parse.urlencode({"search": card.name, "page": page})
                 url = f"{self.BASE}/products/singles?{q}"
-                hdr = {"X-Inertia": "true", "X-Requested-With": "XMLHttpRequest"}
+                # Inertia partial reload: ask only for the product list ("datas"), not the page's
+                # expansion/type filter lists → responses 4–30× smaller, lighter on Sabai's server
+                hdr = {"X-Inertia": "true", "X-Requested-With": "XMLHttpRequest",
+                       "X-Inertia-Partial-Component": "Products", "X-Inertia-Partial-Data": "datas"}
                 try:
-                    d = http(url, headers={**hdr, "X-Inertia-Version": self.version()})
+                    d = http(url, headers={**hdr, "X-Inertia-Version": self.version()}, timeout=25, retries=2)
                 except urllib.error.HTTPError as e:
                     if e.code != 409:  # 409 = site redeployed, Inertia asset version changed
                         raise
-                    d = http(url, headers={**hdr, "X-Inertia-Version": self.version(refresh=True)})
+                    d = http(url, headers={**hdr, "X-Inertia-Version": self.version(refresh=True)},
+                             timeout=25, retries=2)
                 data = d["props"]["datas"]
                 rows += data["data"]
                 if not data.get("next_page_url") or page >= 10:

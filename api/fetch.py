@@ -12,7 +12,9 @@ from http.server import BaseHTTPRequestHandler
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import mtgdeal  # noqa: E402
 
-CACHE_OK = "public, max-age=600, s-maxage=1800, stale-while-revalidate=3600"
+# s-maxage: fresh 30 min at the CDN; stale-while-revalidate: up to 3 h more the CDN answers instantly
+# with the old copy and refreshes it with ONE background request → shops see ~1 request per card per 30 min
+CACHE_OK = "public, max-age=600, s-maxage=1800, stale-while-revalidate=10800"
 CACHE_FRESH = "public, max-age=600, s-maxage=600"
 
 

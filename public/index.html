@@ -502,7 +502,10 @@ function optimize(o) {
 
 /* ═════════ fetching ═════════ */
 const APP_V = "4";  // must match mtgdeal.API_VERSION
-const POOL = 12;   // parallel requests (HTTP/2 → one connection)
+const POOL = 12;                         // parallel requests in total (HTTP/2 → one connection)
+const PER_SHOP = {sabai:2};              // be gentle: Sabai's search is slow on their side
+const PER_SHOP_DEFAULT = 4;
+const REFRESH_MIN_AGE = 5 * 60;          // "ดึงราคาใหม่" only refetches cards older than this
 async function getCard(store, card, fresh) {
   const q = new URLSearchParams({store, card:card.name, v:APP_V});  // v → new CDN cache key per API version
   if (fresh) q.set("fresh", Date.now());
@@ -528,7 +531,8 @@ async function search(fresh = false) {
     prog[s] = {total:deck.length, done:0, fail:0};
     for (const c of deck) {
       const e = MEM.get(mk(s, c.key));
-      if (!fresh && e && now() - e.at < TTL) prog[s].done++;
+      const age = e ? now() - e.at : Infinity;
+      if (fresh ? age < REFRESH_MIN_AGE : age < TTL) prog[s].done++;
       else jobs.push([s, c]);
     }
   }
@@ -538,16 +542,29 @@ async function search(fresh = false) {
 
   // round-robin across shops so every shop progresses together
   jobs.sort((a, b) => deck.indexOf(a[1]) - deck.indexOf(b[1]));
-  let i = 0, last = 0;
-  const worker = async () => {
-    while (i < jobs.length) {
-      const [s, c] = jobs[i++];
-      try { await getCard(s, c, fresh); prog[s].done++; }
-      catch (err) { prog[s].fail++; DATA.errors[s] = {n:(DATA.errors[s]?.n || 0) + 1, msg:err.message}; }
-      if (Date.now() - last > 120) { last = Date.now(); renderLoading(o.stores, prog, deck.length); }
-    }
+  let last = 0;
+  const busy = {}, cap = s => PER_SHOP[s] || PER_SHOP_DEFAULT;
+  const run = async ([s, c]) => {
+    busy[s] = (busy[s] || 0) + 1;
+    try { await getCard(s, c, fresh); prog[s].done++; }
+    catch (err) { prog[s].fail++; DATA.errors[s] = {n:(DATA.errors[s]?.n || 0) + 1, msg:err.message}; }
+    finally { busy[s]--; }
+    if (Date.now() - last > 120) { last = Date.now(); renderLoading(o.stores, prog, deck.length); }
   };
-  await Promise.all(Array.from({length:Math.min(POOL, jobs.length)}, worker));
+  // scheduler: up to POOL in flight overall, and never more than cap(shop) per shop
+  await new Promise(resolve => {
+    let inFlight = 0;
+    const pump = () => {
+      if (!jobs.length && !inFlight) return resolve();
+      for (let k = 0; k < jobs.length && inFlight < POOL; ) {
+        const [s] = jobs[k];
+        if ((busy[s] || 0) >= cap(s)) { k++; continue; }
+        const job = jobs.splice(k, 1)[0]; inFlight++;
+        run(job).then(() => { inFlight--; pump(); });
+      }
+    };
+    pump();
+  });
 
   $("#go").disabled = false; $("#go").textContent = "หาราคาถูกสุด";
   const failedAll = o.stores.every(s => prog[s].fail === deck.length);
@@ -665,7 +682,7 @@ function render(o) {
   const notes = errs.length ? `<div class="note"><b>ค้นบางร้านไม่ครบ</b> — ${errs.map(([s, e]) => `${LABEL[s]} ${e.n} ใบ (${esc(e.msg)})`).join(" · ")} · กด “หาราคาถูกสุด” อีกครั้งเพื่อลองเฉพาะใบที่ขาด</div>` : "";
   const ats = o.stores.flatMap(s => DATA.deck.map(c => MEM.get(mk(s, c.key))?.at)).filter(Boolean);
   const mins = ats.length ? Math.max(0, Math.round((now() - Math.min(...ats)) / 60)) : 0;
-  const age = `<div class="age">ราคา${mins < 1 ? "ล่าสุด" : `เมื่อ ${mins} นาทีที่แล้ว`} (cache สูงสุด 30 นาที)<button type="button" id="refresh">ดึงราคาใหม่</button></div>`;
+  const age = `<div class="age">ราคา${mins < 1 ? "ล่าสุด" : `เมื่อ ${mins} นาทีที่แล้ว`} (cache สูงสุด 30 นาที)<button type="button" id="refresh" title="ดึงใหม่เฉพาะใบที่ข้อมูลเก่ากว่า 5 นาที">ดึงราคาใหม่</button></div>`;
 
   $("#out").innerHTML = `
     <div class="sum">
