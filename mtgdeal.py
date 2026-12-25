@@ -29,7 +29,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, asdict
 
-API_VERSION = "3"  # bump when the webapp API changes; the page shows a refresh banner on mismatch
+API_VERSION = "4"  # bump when the webapp API changes; the page shows a refresh banner on mismatch
 UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36"
 CACHE_DIR = os.environ.get("MTGDEAL_CACHE") or (
     "/tmp/mtgdeal-cache" if os.environ.get("VERCEL") else os.path.expanduser("~/.cache/mtgdeal"))
@@ -142,6 +142,7 @@ class Listing:
     qty: int
     url: str = ""
     image: str = ""
+    cart_id: str = ""  # Shopify variant id → exact-printing cart permalink
 
 
 @dataclass
@@ -387,7 +388,8 @@ class FirstPick(Store):
                     out.append(Listing(self.name, c.key, p.get("title", ""), p.get("setName") or "",
                                        cond, foil, float(v.get("price") or 0), qty,
                                        f"{self.SITE}/products/{p.get('handle', '')}",
-                                       p.get("img") or p.get("tcgImage") or ""))
+                                       p.get("img") or p.get("tcgImage") or "",
+                                       str(v.get("shopifyId") or "")))
         return out
 
 
@@ -586,9 +588,12 @@ class Yannick(PerCardStore):
                 if qty <= 0 or not v.get("available", True):
                     continue
                 t = (v.get("title") or "").lower()
+                if "sealed" in t:  # Secret Lair boxes etc. share card names
+                    continue
                 cond = next((c for k, c in self.COND if k in t), "NM")
                 out.append(Listing(self.name, card.key, r["title"], set_code, cond, "foil" in t,
-                                   float(v.get("price") or 0) / 100, qty, self.SITE + r["href"], img))
+                                   float(v.get("price") or 0) / 100, qty, self.SITE + r["href"], img,
+                                   str(v.get("id") or "")))
         return [l for l in out if l.price > 0]
 
 

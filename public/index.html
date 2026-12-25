@@ -182,6 +182,9 @@ a.pocket.foil:hover .sleeve::before{background-position:100% 100%;opacity:.55;tr
 .btn{background:var(--vinyl-2);border:1px solid var(--seam-2);border-radius:9px;padding:8px 13px;cursor:pointer;font-size:13.5px;font-weight:500;display:inline-flex;align-items:center;gap:7px;text-decoration:none;white-space:nowrap;transition:border-color .15s,color .15s}
 .btn:hover{border-color:var(--sticker);color:var(--sticker)}
 .btn.ok{border-color:var(--ok);color:var(--ok)}
+.btn.go{background:var(--c,var(--sticker));border-color:transparent;color:#10151f;font-weight:600}
+.btn.go:hover{color:#10151f;filter:brightness(1.1)}
+.btn.go.ok{background:var(--ok)}
 
 .layout{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:28px;align-items:start}
 .binder{margin-bottom:34px}
@@ -294,10 +297,10 @@ a.pocket.foil:hover .sleeve::before{background-position:100% 100%;opacity:.55;tr
 <script>
 /* ═════════ config ═════════ */
 const SHOPS = [
-  {id:"sabai",        label:"Sabai Cards",           site:"https://sabaicards.com",                 city:"กรุงเทพ"},
+  {id:"sabai",        label:"Sabai Cards",           site:"https://sabaicards.com",                 city:"กรุงเทพ", importUrl:"https://sabaicards.com/import"},
   {id:"fizzy",        label:"Fizzy Hobby Store",     site:"https://www.fizzyhobbystore.com",        city:"เชียงใหม่/กรุงเทพ"},
-  {id:"1stpick",      label:"1st Pick Hobby Store",  site:"https://1stpickhs-onlineshop.com",       city:"กรุงเทพ"},
-  {id:"yannick",      label:"Yannick The Gathering", site:"https://shop.yannickthegathering.com",   city:"กรุงเทพ"},
+  {id:"1stpick",      label:"1st Pick Hobby Store",  site:"https://1stpickhs-onlineshop.com",       city:"กรุงเทพ", shopify:true},
+  {id:"yannick",      label:"Yannick The Gathering", site:"https://shop.yannickthegathering.com",   city:"กรุงเทพ", shopify:true},
   {id:"nox",          label:"Nox TCG",               site:"https://noxtcg.com",                     city:"เชียงใหม่"},
   {id:"tomorrowlion", label:"Tomorrow Lion",         site:"https://www.tomorrowlion.com",           city:"แจ้งวัฒนะ"},
   {id:"modcava",      label:"Modcava",               site:"https://modcava.com",                    city:"ขอนแก่น"},
@@ -498,10 +501,10 @@ function optimize(o) {
 }
 
 /* ═════════ fetching ═════════ */
-const APP_V = "3";  // must match mtgdeal.API_VERSION
+const APP_V = "4";  // must match mtgdeal.API_VERSION
 const POOL = 12;   // parallel requests (HTTP/2 → one connection)
 async function getCard(store, card, fresh) {
-  const q = new URLSearchParams({store, card:card.name});
+  const q = new URLSearchParams({store, card:card.name, v:APP_V});  // v → new CDN cache key per API version
   if (fresh) q.set("fresh", Date.now());
   const res = await fetch("/api/fetch?" + q, fresh ? {cache:"reload"} : {});
   const j = await res.json().catch(() => ({error:`server ตอบกลับผิดรูปแบบ (${res.status})`}));
@@ -634,8 +637,7 @@ function render(o) {
     return `<section class="binder" style="--c:var(--${s.id})">
       <div class="tabhead">
         <div class="tab"><h2>${s.label}</h2><span>${cnt} ใบ · ${baht(sub + ship)}</span></div>
-        <div class="acts"><button class="btn" data-copy="${s.id}">คัดลอกรายการ</button>
-          <a class="btn" href="${s.site}" target="_blank" rel="noopener">เปิดร้าน ↗</a></div>
+        <div class="acts"><button class="btn" data-copy="${s.id}">คัดลอกรายการ</button>${orderButton(s, ps)}</div>
       </div>
       <div class="page"><div class="pockets">${ps.map(p => pocketHtml(p, i++)).join("")}</div>
         <div class="subtot"><span>การ์ด <b>${baht(sub)}</b></span><span>ค่าส่ง <b>${baht(ship)}</b></span><span>รวม <b>${baht(sub + ship)}</b></span></div>
@@ -688,6 +690,28 @@ function render(o) {
   $("#csv").onclick = csv;
   $("#refresh").onclick = () => search(true);
 }
+
+/* ═════════ ordering ═════════
+   Shopify shops: cart permalink /cart/<variant>:<qty>,… → checkout with the exact printings in this plan
+   Sabai: has a paste-a-decklist import page → copy the list, then open it */
+function orderButton(s, ps) {
+  if (s.shopify && ps.every(p => p.cart_id)) {
+    const agg = new Map();
+    for (const p of ps) agg.set(p.cart_id, (agg.get(p.cart_id) || 0) + p.buy);
+    const href = `${s.site}/cart/${[...agg].map(([id, q]) => `${id}:${q}`).join(",")}`;
+    return `<a class="btn go" href="${href}" target="_blank" rel="noopener" title="เปิดหน้าชำระเงินของร้าน พร้อมการ์ดตามแผนนี้ (printing/สภาพตรงตามนี้)">สั่งซื้อทั้งหมด ↗</a>`;
+  }
+  if (s.importUrl) return `<button class="btn go" data-import="${s.id}" title="คัดลอกรายการ แล้วเปิดหน้า import ของร้านให้วาง">คัดลอก + เปิดหน้า import ↗</button>`;
+  return `<a class="btn" href="${s.site}" target="_blank" rel="noopener">เปิดร้าน ↗</a>`;
+}
+document.addEventListener("click", async e => {
+  const b = e.target.closest("[data-import]"); if (!b || !PLAN) return;
+  const s = SHOPS.find(x => x.id === b.dataset.import);
+  try { await navigator.clipboard.writeText(listText(s.id)); } catch {}  // copy before the new tab steals focus
+  window.open(s.importUrl, "_blank", "noopener");
+  b.textContent = "คัดลอกแล้ว — วางในหน้า import ✓"; b.classList.add("ok");
+  setTimeout(() => { b.textContent = "คัดลอก + เปิดหน้า import ↗"; b.classList.remove("ok"); }, 2500);
+});
 
 /* ═════════ export ═════════ */
 function listText(id) {
