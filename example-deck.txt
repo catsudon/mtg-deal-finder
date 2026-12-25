@@ -1,0 +1,16 @@
+Deck
+4 Lightning Bolt (2X2) 117
+4 Delver of Secrets // Insectile Aberration
+4 Counterspell
+4 Ponder
+4 Brainstorm
+2 Fable of the Mirror-Breaker
+1 Sol Ring
+4 Spell Pierce
+4 Dragon's Rage Channeler
+10 Island
+6 Mountain
+
+Sideboard
+2 Pyroblast
+2 Fiery Confluence
