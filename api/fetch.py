@@ -1,4 +1,4 @@
-"""Vercel Python function:  GET /api/fetch?store=sabai&card=Lightning%20Bolt[&fresh=1]
+"""Vercel Python function: GET /api/fetch?store=sabai&card=Lightning%20Bolt[&fresh=1]
 
 หนึ่ง request = การ์ดหนึ่งใบจากร้านเดียว เพื่อให้ Vercel CDN cache ต่อใบได้ และใช้ร่วมกันทุกคน
 (Cache-Control: s-maxage) — browser ก็ cache ซ้ำอีกชั้น (max-age)"""
