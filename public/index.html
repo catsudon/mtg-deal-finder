@@ -99,18 +99,23 @@ select,input[type=text]{width:100%;height:40px;background:var(--vinyl-2);border:
   background:radial-gradient(circle at 6px 6px,var(--vinyl) 5px,rgba(255,255,255,.07) 5.5px,transparent 6.5px) 0 28px/12px 64px repeat-y}
 .pockets{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:18px 14px}
 
-.pocket{position:relative;display:block;text-decoration:none;color:inherit}
+.pocket{position:relative;display:flex;flex-direction:column;color:inherit}
+.pocket-link{position:relative;display:block;text-decoration:none;color:inherit}
 .sleeve{position:relative;aspect-ratio:63/88;border-radius:9px;padding:5px;background:var(--pocket);
   box-shadow:inset 0 0 0 1px rgba(255,255,255,.06),inset 0 -14px 20px -16px rgba(0,0,0,.6)}
 .sleeve img,.sleeve .ph{width:100%;height:100%;display:block;border-radius:5.5%/4%;object-fit:cover;background:#0f1522;transition:transform .25s cubic-bezier(.2,.8,.2,1)}
 .sleeve .ph{display:grid;place-items:center;text-align:center;padding:10px;font-size:13px;color:var(--muted);border:1px dashed var(--seam-2)}
 .sleeve::after{/* sleeve gloss */content:"";position:absolute;inset:0;border-radius:9px;pointer-events:none;
   background:linear-gradient(115deg,rgba(255,255,255,.13) 0%,rgba(255,255,255,0) 32%,rgba(255,255,255,0) 70%,rgba(255,255,255,.05) 100%)}
-a.pocket:hover .sleeve img{transform:translateY(-8px) rotate(-1deg)}
+.pocket-link:hover .sleeve img{transform:translateY(-8px) rotate(-1deg)}
 .foil .sleeve img{filter:saturate(1.15)}
 .foil .sleeve::before{content:"";position:absolute;inset:5px;border-radius:5.5%/4%;pointer-events:none;z-index:1;mix-blend-mode:color-dodge;opacity:.35;
   background:linear-gradient(115deg,transparent 20%,#ff8fd8 35%,#8ff7ff 45%,#fff58f 55%,transparent 70%) 0 0/250% 250%;transition:background-position .6s,opacity .3s}
-a.pocket.foil:hover .sleeve::before{background-position:100% 100%;opacity:.55;transform:translateY(-8px) rotate(-1deg)}
+.pocket.foil .pocket-link:hover .sleeve::before{background-position:100% 100%;opacity:.55;transform:translateY(-8px) rotate(-1deg)}
+.pocket-act{margin-top:7px;width:100%;background:rgba(20,28,43,.72);border:1px solid var(--seam);border-radius:8px;padding:5px 8px;
+  font-size:11.5px;color:var(--muted);cursor:pointer;display:flex;align-items:center;justify-content:center;gap:5px;transition:border-color .15s,color .15s,background .15s}
+.pocket-act:hover{border-color:var(--sticker);color:var(--sticker);background:var(--vinyl-2)}
+.pocket-act.locked{border-color:rgba(255,210,63,.55);color:var(--sticker);background:rgba(255,210,63,.09);font-weight:600}
 
 .qty{position:absolute;top:-7px;left:-7px;z-index:2;font:700 13px/1 var(--mono);background:var(--ink);color:var(--vinyl);padding:5px 7px;border-radius:7px;box-shadow:0 2px 6px rgba(0,0,0,.4)}
 .sticker{position:absolute;right:-8px;bottom:14px;z-index:2;font:700 15px/1 var(--mono);background:var(--sticker);color:var(--sticker-ink);padding:6px 8px 5px;border-radius:3px;transform:rotate(-5deg);
@@ -226,6 +231,87 @@ a.pocket.foil:hover .sleeve::before{background-position:100% 100%;opacity:.55;tr
 .deal{animation:deal .45s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i,0) * 28ms)}
 @keyframes deal{from{opacity:0;transform:translateY(14px) scale(.97)}}
 
+/* ───── view switcher & per-card compare table ───── */
+.viewbar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:20px}
+.vtabs{display:inline-flex;background:var(--vinyl-2);border:1px solid var(--seam);border-radius:11px;padding:3px;gap:3px}
+.vtabs button{background:none;border:0;padding:8px 16px;border-radius:8px;cursor:pointer;font-size:14px;font-weight:600;color:var(--muted);transition:background .15s,color .15s}
+.vtabs button[aria-selected=true]{background:var(--pocket);color:var(--ink);box-shadow:inset 0 0 0 1px var(--seam-2)}
+.vtabs button:hover{color:var(--ink)}
+.lockbar{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--sticker);background:rgba(255,210,63,.08);border:1px solid rgba(255,210,63,.35);padding:6px 12px;border-radius:999px}
+.lockbar button{background:none;border:0;color:var(--ink);text-decoration:underline;cursor:pointer;font-size:12.5px;padding:0}
+.lockbar button:hover{color:var(--sticker)}
+
+.cmp-tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}
+.cmp-tools input[type=text]{flex:1 1 200px;max-width:300px;height:38px;font-size:13.5px}
+.cmp-tools select{width:auto;height:38px;font-size:13.5px}
+.cmp-tools .hint-inline{margin-left:auto;font-size:12.5px;color:var(--muted)}
+.cmp-wrap{overflow:auto;border:1px solid var(--seam);border-radius:14px;background:var(--vinyl-2);max-height:74vh}
+.cmp-tbl{width:100%;border-collapse:separate;border-spacing:0;font-size:13.5px;min-width:620px}
+.cmp-tbl th,.cmp-tbl td{padding:10px 12px;border-bottom:1px solid var(--seam);border-right:1px solid rgba(45,59,87,.5);vertical-align:middle}
+.cmp-tbl th:last-child,.cmp-tbl td:last-child{border-right:0}
+.cmp-tbl thead th{position:sticky;top:0;z-index:3;background:#182235;font:700 12.5px var(--body);color:var(--muted);text-align:center;white-space:nowrap;border-bottom:1px solid var(--seam-2)}
+.cmp-tbl thead th.sh{border-top:3px solid var(--c)}
+.cmp-tbl thead th .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--c);margin-right:6px;vertical-align:middle}
+.cmp-tbl th.sticky-c,.cmp-tbl td.sticky-c{position:sticky;left:0;z-index:2;background:var(--vinyl-2);text-align:left;min-width:220px;max-width:270px;border-right:1px solid var(--seam-2)}
+.cmp-tbl thead th.sticky-c{z-index:4;background:#182235}
+.cmp-tbl tbody tr:hover td{background:rgba(33,45,68,.55)}
+.cmp-tbl tbody tr:hover td.sticky-c{background:#1f2b42}
+.cmp-tbl tfoot td{background:#182235;font-size:12.5px;color:var(--muted);text-align:center;border-bottom:0;border-top:1px solid var(--seam-2)}
+.cmp-tbl tfoot td.sticky-c{background:#182235;font-weight:700;color:var(--ink)}
+.cmp-card{display:flex;align-items:center;gap:10px}
+.cmp-thumb{width:34px;height:47px;border-radius:4px;object-fit:cover;background:#0f1522;flex:none;border:1px solid var(--seam)}
+.cmp-meta{min-width:0;flex:1}
+.cmp-name{font-weight:600;font-size:13.5px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cmp-sub{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:3px;font-size:11.5px;color:var(--muted)}
+.cmp-qty{font:700 11.5px var(--mono);background:var(--pocket);color:var(--ink);padding:1px 5px;border-radius:4px}
+.cmp-artbtn{background:none;border:1px solid var(--seam-2);border-radius:6px;padding:1px 7px;font-size:11.5px;color:var(--muted);cursor:pointer;transition:border-color .15s,color .15s}
+.cmp-artbtn:hover{border-color:var(--sticker);color:var(--sticker)}
+.cmp-artbtn.locked{border-color:rgba(255,210,63,.55);color:var(--sticker);background:rgba(255,210,63,.1);font-weight:600}
+.cmp-cell{text-align:center;min-width:104px;cursor:pointer;transition:background .12s}
+.cmp-cell.empty{color:var(--dim);cursor:default}
+.cmp-cell.picked{background:color-mix(in srgb,var(--c) 15%,transparent);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--c) 65%,transparent)}
+.cmp-price{font:700 14.5px var(--mono);color:var(--ink);display:flex;align-items:center;justify-content:center;gap:4px}
+.cmp-cell.cheapest .cmp-price{color:var(--ok)}
+.cmp-cell.picked .cmp-price{color:var(--sticker)}
+.cmp-info{font-size:11px;color:var(--muted);margin-top:2px;white-space:nowrap}
+.cmp-info .low{color:var(--miss)}
+.cmp-badge{display:inline-block;margin-top:3px;font:700 10.5px/1.2 var(--body);padding:2px 6px;border-radius:999px;background:color-mix(in srgb,var(--c) 26%,var(--vinyl));color:var(--ink)}
+
+/* ───── art & price picker modal ───── */
+.modal-bg{position:fixed;inset:0;z-index:100;background:rgba(8,12,20,.76);backdrop-filter:blur(5px);display:grid;place-items:center;padding:20px}
+.modal{width:min(1060px,100%);max-height:90vh;background:var(--vinyl);border:1px solid var(--seam-2);border-radius:18px;box-shadow:0 28px 70px rgba(0,0,0,.75);display:flex;flex-direction:column;overflow:hidden}
+.modal-hd{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:16px 22px;border-bottom:1px solid var(--seam);background:var(--vinyl-2)}
+.modal-hd h2{margin:0;font:700 20px/1.2 var(--display);display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.modal-hd h2 span{font:700 13px var(--mono);background:var(--pocket);color:var(--sticker);padding:3px 8px;border-radius:7px}
+.modal-close{background:var(--pocket);border:1px solid var(--seam-2);color:var(--ink);width:34px;height:34px;border-radius:9px;cursor:pointer;font-size:17px;display:grid;place-items:center;flex:none}
+.modal-close:hover{border-color:var(--sticker);color:var(--sticker)}
+.modal-status{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:10px 22px;background:#172033;border-bottom:1px solid var(--seam);font-size:13.5px}
+.modal-status .warn{color:var(--miss);font-weight:600}
+.modal-status .oktxt{color:var(--ok);font-weight:600}
+.modal-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 22px;border-bottom:1px solid var(--seam);background:var(--vinyl)}
+.mpills{display:flex;flex-wrap:wrap;gap:6px;flex:1 1 auto}
+.mpill{background:var(--vinyl-2);border:1px solid var(--seam);border-radius:999px;padding:5px 11px;font-size:12.5px;color:var(--muted);cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.mpill i{width:7px;height:7px;border-radius:50%;background:var(--c)}
+.mpill[aria-pressed=true]{border-color:var(--sticker);color:var(--ink);background:var(--pocket)}
+.mpill:hover{color:var(--ink)}
+.modal-bar input[type=text]{width:185px;height:34px;font-size:12.5px;padding:0 10px}
+.modal-bar select{width:auto;height:34px;font-size:12.5px;padding:0 8px}
+.modal-body{padding:20px 22px 26px;overflow:auto;flex:1}
+.art-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(166px,1fr));gap:18px 14px}
+.art-item{position:relative;border:2px solid transparent;border-radius:12px;padding:7px;background:var(--vinyl-2);cursor:pointer;transition:border-color .15s,transform .12s,background .15s;display:flex;flex-direction:column}
+.art-item:hover{border-color:var(--seam-2);background:#1f2b42}
+.art-item.inplan{border-color:rgba(127,209,160,.45)}
+.art-item.sel{border-color:var(--sticker);background:rgba(255,210,63,.08);box-shadow:0 0 0 3px rgba(255,210,63,.16)}
+.art-item .sleeve{margin-bottom:8px}
+.art-store{position:absolute;top:12px;left:12px;z-index:2;display:inline-flex;align-items:center;gap:5px;padding:3px 7px;border-radius:6px;background:rgba(15,21,34,.88);backdrop-filter:blur(4px);font-size:11px;font-weight:600;color:var(--ink);max-width:calc(100% - 62px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.art-store i{width:6px;height:6px;border-radius:50%;background:var(--c);flex:none}
+.art-selbadge{position:absolute;bottom:14px;left:10px;z-index:2;font:700 11px/1 var(--body);padding:4px 7px;border-radius:6px;background:var(--sticker);color:var(--sticker-ink);box-shadow:0 2px 6px rgba(0,0,0,.4)}
+.art-planbadge{position:absolute;bottom:14px;left:10px;z-index:2;font:700 10.5px/1 var(--body);padding:4px 7px;border-radius:6px;background:rgba(127,209,160,.92);color:#0f2618}
+.art-foot{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:auto;padding-top:6px;font-size:11.5px;color:var(--muted)}
+.art-foot a{color:var(--muted);text-decoration:none}
+.art-foot a:hover{color:var(--sticker);text-decoration:underline}
+.modal-empty{text-align:center;padding:40px 20px;color:var(--muted)}
+
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 @media (max-width:1180px){.layout{grid-template-columns:1fr}.side{position:static;grid-template-columns:1fr 1fr}.sum{grid-template-columns:auto 1fr}.sum .acts{grid-column:1/-1;justify-content:flex-start}}
 @media (max-width:980px){.intro{grid-template-columns:1fr}.intro .demo{max-width:420px}}
@@ -240,6 +326,8 @@ a.pocket.foil:hover .sleeve::before{background-position:100% 100%;opacity:.55;tr
   .pockets{grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:16px 10px}
   .tab{margin-left:14px}.tabhead .acts{margin-left:14px;padding-bottom:10px;justify-content:flex-start;width:100%;order:-1}
   .sticker{font-size:13px}
+  .modal-bg{padding:8px}.modal{max-height:95vh}.art-grid{grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:12px 10px}
+  .cmp-tbl th.sticky-c,.cmp-tbl td.sticky-c{min-width:165px;max-width:190px}
 }
 </style>
 </head>
@@ -293,6 +381,7 @@ a.pocket.foil:hover .sleeve::before{background-position:100% 100%;opacity:.55;tr
 
 <section id="out" aria-live="polite"></section>
 </main>
+<div id="modal-root"></div>
 
 <script>
 /* ═════════ config ═════════ */
@@ -307,6 +396,12 @@ const SHOPS = [
   {id:"power9",       label:"Power9 Card Store",     site:"https://power9cardstore.com",            city:""},
 ];
 const LABEL = Object.fromEntries(SHOPS.map(s => [s.id, s.label]));
+const SHORT = Object.fromEntries(SHOPS.map(s => [s.id, s.label.replace(/ (Hobby Store|Cards|The Gathering|Card Store)$/, "")]));
+const lid = l => [l.store, l.card, l.cart_id || l.url, l.title, l.set_name, l.condition, l.foil ? 1 : 0, l.price].join("|");
+const LOCKS = new Map();           // cardKey -> Set<lid>
+let VIEW = "plan";                 // "plan" | "compare"
+let CMP_Q = "", CMP_SORT = "deck";
+let MODAL = null;                  // {key, store:"all", sort:"price", q:""}
 const COND = {NM:0, LP:1, MP:2, HP:3, DMG:4};
 const COND_TH = {NM:"เฉพาะ Near Mint", LP:"NM–Lightly Played", MP:"ถึง Moderately Played", HP:"ถึง Heavily Played"};
 const DEFAULT_EXCLUDE = ["art series","art card","oversized","gold border","world championship","collectors' edition",
@@ -447,7 +542,7 @@ function changed() {
   save();
   if (!DATA) return;
   const o = opts(), {deck, skipped} = parseDeck(o.decklist, o.include_maybe, o.include_basics);
-  if (deck.length && have(o.stores, deck)) { DATA = {...DATA, deck, skipped, stores:o.stores}; render(o); }
+  if (deck.length && have(o.stores, deck)) { DATA = {...DATA, deck, skipped, stores:o.stores}; render(o); if (MODAL) renderModal(); }
 }
 function listingsFor(s) {
   return DATA.deck.flatMap(c => MEM.get(mk(s, c.key))?.listings || []);
@@ -460,9 +555,21 @@ function optimize(o) {
   const all = o.stores.flatMap(listingsFor).filter(l =>
     COND[l.condition] <= maxRank && !(o.no_foil && l.foil) &&
     !excl.some(e => `${l.title} ${l.set_name}`.toLowerCase().includes(e)));
-  const by = {};
-  for (const l of all) (by[l.card] ||= []).push(l);
-  for (const k in by) by[k].sort((a, b) => a.price - b.price || COND[a.condition] - COND[b.condition]);
+  const allBy = {};
+  for (const l of all) (allBy[l.card] ||= []).push(l);
+  for (const k in allBy) allBy[k].sort((a, b) => a.price - b.price || COND[a.condition] - COND[b.condition]);
+
+  // apply per-card art locks (fall back to allBy if none of the locked listings pass current filters)
+  const by = {}, lockedKeys = new Set();
+  for (const c of DATA.deck) {
+    const list = allBy[c.key] || [];
+    const pin = LOCKS.get(c.key);
+    if (pin && pin.size) {
+      const matched = list.filter(l => pin.has(lid(l)));
+      if (matched.length) { by[c.key] = matched; lockedKeys.add(c.key); continue; }
+    }
+    by[c.key] = list;
+  }
 
   const fill = set => {
     const picks = [], missing = []; let cost = 0;
@@ -474,11 +581,11 @@ function optimize(o) {
         const take = Math.min(need, l.qty);
         picks.push({...l, buy:take, card_name:c.name}); cost += take * l.price; need -= take;
       }
-      if (need > 0) missing.push({name:c.name, qty:need});
+      if (need > 0) missing.push({name:c.name, key:c.key, qty:need});
     }
     return {picks, missing, cost};
   };
-  const shops = [...new Set(all.map(l => l.store))];
+  const shops = [...new Set(Object.values(by).flat().map(l => l.store))];
   let best = null;
   for (let mask = 1; mask < 1 << shops.length; mask++) {
     const set = new Set(shops.filter((_, i) => mask & (1 << i)));
@@ -497,6 +604,8 @@ function optimize(o) {
     const r = fill(new Set([s]));
     return {store:s, got:best.need - r.missing.reduce((a, m) => a + m.qty, 0), total:r.cost + (r.picks.length ? o.shipping[s] || 0 : 0)};
   });
+  best.allBy = allBy;
+  best.lockedKeys = lockedKeys;
   return best;
 }
 
@@ -620,24 +729,123 @@ function renderLoading(stores, prog, n) {
   </div>`;
 }
 
-function pocketHtml(p, i) {
+function pocketHtml(p, i, r) {
   const chips = (p.condition !== "NM" ? `<span class="chip c-${p.condition.toLowerCase()}">${p.condition}</span>` : "")
               + (p.foil ? `<span class="chip foilc">FOIL</span>` : "");
   const title = p.store === "1stpick" ? p.title.replace(/\s*\[[^\]]*\]\s*$/, "") : p.title;
   const img = p.image || scry(p.card_name);
-  return `<a class="pocket deal ${p.foil ? "foil" : ""}" style="--i:${i}" href="${esc(p.url)}" target="_blank" rel="noopener"
+  const avail = r.allBy[p.card] || [];
+  const nShops = new Set(avail.map(l => l.store)).size;
+  const locked = r.lockedKeys.has(p.card);
+  const actLabel = locked ? `★ อาร์ตที่เลือก (${avail.length})`
+    : avail.length > 1 ? `เลือกอาร์ต · ${nShops} ร้าน` : `ดูรายละเอียด`;
+  return `<div class="pocket deal ${p.foil ? "foil" : ""}" style="--i:${i}">
+    <a class="pocket-link" href="${esc(p.url)}" target="_blank" rel="noopener"
       title="${esc(title)} — ${esc(p.set_name)} · ${p.condition}${p.foil ? " foil" : ""} · ${baht(p.price)}/ใบ · มี ${p.qty} ใบ">
-    <span class="qty">${p.buy}×</span>
-    <div class="sleeve"><img loading="lazy" alt="${esc(title)}" src="${esc(img)}"
-      data-fb="${esc(scry(p.card_name))}" onerror="imgFail(this)"><span class="sticker">${baht(p.price)}</span></div>
-    ${chips ? `<span class="chips">${chips}</span>` : ""}
-    <div class="cap"><div class="n">${esc(title)}</div><div class="s">${esc(p.set_name)}</div></div>
-  </a>`;
+      <span class="qty">${p.buy}×</span>
+      <div class="sleeve"><img loading="lazy" alt="${esc(title)}" src="${esc(img)}"
+        data-fb="${esc(scry(p.card_name))}" onerror="imgFail(this)"><span class="sticker">${baht(p.price)}</span></div>
+      ${chips ? `<span class="chips">${chips}</span>` : ""}
+      <div class="cap"><div class="n">${esc(title)}</div><div class="s">${esc(p.set_name)}</div></div>
+    </a>
+    ${avail.length ? `<button type="button" class="pocket-act ${locked ? "locked" : ""}" data-pick="${esc(p.card)}">${actLabel}</button>` : ""}
+  </div>`;
 }
 window.imgFail = img => {
   if (img.dataset.fb && img.src !== img.dataset.fb) { img.src = img.dataset.fb; img.dataset.fb = ""; return; }
   const ph = document.createElement("div"); ph.className = "ph"; ph.textContent = img.alt; img.replaceWith(ph);
 };
+
+function renderCompare(o, r) {
+  const picksByCardStore = new Map();
+  for (const p of r.picks) {
+    const k = p.card + "|" + p.store;
+    const cur = picksByCardStore.get(k) || {buy:0, minPrice:Infinity};
+    cur.buy += p.buy; cur.minPrice = Math.min(cur.minPrice, p.price);
+    picksByCardStore.set(k, cur);
+  }
+  const q = CMP_Q.trim().toLowerCase();
+  const cards = DATA.deck.filter(c => !q || c.name.toLowerCase().includes(q)).map((c, idx) => {
+    const list = r.allBy[c.key] || [];
+    const minP = list.length ? list[0].price : Infinity;
+    const miss = r.missing.find(m => m.key === c.key)?.qty || 0;
+    return {c, idx, list, minP, miss};
+  });
+  if (CMP_SORT === "cheap") cards.sort((a, b) => a.minP - b.minP || a.idx - b.idx);
+  else if (CMP_SORT === "exp") cards.sort((a, b) => (b.minP === Infinity ? -1 : b.minP) - (a.minP === Infinity ? -1 : a.minP) || a.idx - b.idx);
+  else if (CMP_SORT === "miss") cards.sort((a, b) => b.miss - a.miss || a.idx - b.idx);
+
+  const singleMap = Object.fromEntries(r.single.map(s => [s.store, s]));
+  const rows = cards.map(({c, list, minP}) => {
+    const locked = r.lockedKeys.has(c.key);
+    const pin = LOCKS.get(c.key);
+    const pickedForCard = r.picks.filter(p => p.card === c.key);
+    const thumb = pickedForCard[0]?.image || list[0]?.image || scry(c.name);
+    const byStore = {};
+    for (const l of list) (byStore[l.store] ||= []).push(l);
+
+    const cells = o.stores.map(s => {
+      const sl = byStore[s];
+      if (!sl || !sl.length) return `<td class="cmp-cell empty">—</td>`;
+      const picked = picksByCardStore.get(c.key + "|" + s);
+      const pinnedInStore = locked && pin ? sl.filter(l => pin.has(lid(l))) : [];
+      const best = pinnedInStore[0] || sl[0];
+      const totalStock = sl.reduce((a, l) => a + l.qty, 0);
+      const isCheapest = best.price === minP;
+      const condTag = best.condition + (best.foil ? "·F" : "");
+      return `<td class="cmp-cell ${picked ? "picked" : ""} ${isCheapest ? "cheapest" : ""}" style="--c:var(--${s})"
+          data-pick="${esc(c.key)}" title="คลิกเพื่อเทียบทุกรายการและเลือกอาร์ตของ ${esc(c.name)}">
+        <div class="cmp-price num">${baht(picked ? picked.minPrice : best.price)}</div>
+        <div class="cmp-info">${condTag} · <span class="${totalStock < c.qty ? "low" : ""}">มี ${totalStock}</span>${sl.length > 1 ? ` (${sl.length})` : ""}</div>
+        ${picked ? `<span class="cmp-badge">✓ ซื้อ ${picked.buy}×</span>` : ""}
+      </td>`;
+    }).join("");
+
+    return `<tr>
+      <td class="sticky-c">
+        <div class="cmp-card">
+          <img class="cmp-thumb" loading="lazy" src="${esc(thumb)}" alt="" data-fb="${esc(scry(c.name))}" onerror="imgFail(this)">
+          <div class="cmp-meta">
+            <div class="cmp-name" title="${esc(c.name)}">${esc(c.name)}</div>
+            <div class="cmp-sub">
+              <span class="cmp-qty">${c.qty}×</span>
+              ${list.length ? `<button type="button" class="cmp-artbtn ${locked ? "locked" : ""}" data-pick="${esc(c.key)}">${locked ? "★ อาร์ตที่เลือก" : `เลือกอาร์ต (${list.length})`}</button>`
+                : `<span style="color:var(--miss)">ไม่มีของ</span>`}
+            </div>
+          </div>
+        </div>
+      </td>
+      ${cells}
+    </tr>`;
+  }).join("");
+
+  const foot = o.stores.map(s => {
+    const st = singleMap[s];
+    return `<td><b>${baht(st.total)}</b><br>${st.got}/${r.need} ใบ</td>`;
+  }).join("");
+
+  return `
+    <div class="cmp-tools">
+      <input type="text" id="cmp-q" value="${esc(CMP_Q)}" placeholder="ค้นชื่อการ์ดในตาราง…">
+      <select id="cmp-sort" aria-label="เรียงลำดับ">
+        <option value="deck" ${CMP_SORT === "deck" ? "selected" : ""}>ตามลำดับเด็ค</option>
+        <option value="cheap" ${CMP_SORT === "cheap" ? "selected" : ""}>ราคาถูกสุด → แพงสุด</option>
+        <option value="exp" ${CMP_SORT === "exp" ? "selected" : ""}>ราคาแพงสุด → ถูกสุด</option>
+        <option value="miss" ${CMP_SORT === "miss" ? "selected" : ""}>หาไม่ได้ก่อน</option>
+      </select>
+      <span class="hint-inline">สีเขียว = ราคาต่อใบถูกสุด · กรอบสี = ร้านที่อยู่ในแผน · คลิกช่องใดก็ได้เพื่อเลือกอาร์ต</span>
+    </div>
+    <div class="cmp-wrap">
+      <table class="cmp-tbl">
+        <thead><tr>
+          <th class="sticky-c">การ์ด (${cards.length}/${DATA.deck.length})</th>
+          ${o.stores.map(s => `<th class="sh" style="--c:var(--${s})"><span class="dot"></span>${SHORT[s]}</th>`).join("")}
+        </tr></thead>
+        <tbody>${rows || `<tr><td colspan="${o.stores.length + 1}" style="text-align:center;padding:28px;color:var(--muted)">ไม่พบการ์ดที่ค้นหา</td></tr>`}</tbody>
+        <tfoot><tr><td class="sticky-c">ซื้อร้านเดียว (รวมค่าส่ง)</td>${foot}</tr></tfoot>
+      </table>
+    </div>`;
+}
 
 let PLAN = null;
 function render(o) {
@@ -656,7 +864,7 @@ function render(o) {
         <div class="tab"><h2>${s.label}</h2><span>${cnt} ใบ · ${baht(sub + ship)}</span></div>
         <div class="acts"><button class="btn" data-copy="${s.id}">คัดลอกรายการ</button>${orderButton(s, ps)}</div>
       </div>
-      <div class="page"><div class="pockets">${ps.map(p => pocketHtml(p, i++)).join("")}</div>
+      <div class="page"><div class="pockets">${ps.map(p => pocketHtml(p, i++, r)).join("")}</div>
         <div class="subtot"><span>การ์ด <b>${baht(sub)}</b></span><span>ค่าส่ง <b>${baht(ship)}</b></span><span>รวม <b>${baht(sub + ship)}</b></span></div>
       </div>
     </section>`;
@@ -665,10 +873,15 @@ function render(o) {
   const missing = r.missing.length ? `<section class="binder missing">
       <div class="tabhead"><div class="tab"><h2>ยังหาไม่ได้</h2><span>${r.short} ใบ · ไม่มีของหรือสต็อกไม่พอ</span></div>
         <div class="acts"><button class="btn" data-copy="missing">คัดลอกรายการ</button></div></div>
-      <div class="page"><div class="pockets">${r.missing.map(m => `
-        <div class="pocket missing deal" style="--i:${i++}"><span class="qty">ขาด ${m.qty}</span>
+      <div class="page"><div class="pockets">${r.missing.map(m => {
+        const avail = r.allBy[m.key] || [];
+        const locked = r.lockedKeys.has(m.key);
+        return `<div class="pocket missing deal" style="--i:${i++}"><span class="qty">ขาด ${m.qty}</span>
           <div class="sleeve"><img loading="lazy" alt="${esc(m.name)}" src="${scry(m.name)}" onerror="imgFail(this)"></div>
-          <div class="cap"><div class="n">${esc(m.name)}</div><div class="s">ไม่มีในร้านที่เลือก</div></div></div>`).join("")}
+          <div class="cap"><div class="n">${esc(m.name)}</div><div class="s">${locked ? "สต็อกอาร์ตที่เลือกไม่พอ" : "ไม่มีในร้านที่เลือก"}</div></div>
+          ${avail.length ? `<button type="button" class="pocket-act ${locked ? "locked" : ""}" data-pick="${esc(m.key)}">${locked ? "★ แก้ไขอาร์ตที่เลือก" : `ดูตัวเลือก (${avail.length})`}</button>` : ""}
+        </div>`;
+      }).join("")}
       </div></div></section>` : "";
 
   const rows = [{label:"แผนนี้", got, total:r.total, me:true},
@@ -684,6 +897,25 @@ function render(o) {
   const mins = ats.length ? Math.max(0, Math.round((now() - Math.min(...ats)) / 60)) : 0;
   const age = `<div class="age">ราคา${mins < 1 ? "ล่าสุด" : `เมื่อ ${mins} นาทีที่แล้ว`} (cache สูงสุด 30 นาที)<button type="button" id="refresh" title="ดึงใหม่เฉพาะใบที่ข้อมูลเก่ากว่า 5 นาที">ดึงราคาใหม่</button></div>`;
 
+  const viewbar = `<div class="viewbar">
+    <div class="vtabs" role="tablist">
+      <button type="button" role="tab" data-view="plan" aria-selected="${VIEW === "plan"}">แผนซื้อ (แยกร้าน)</button>
+      <button type="button" role="tab" data-view="compare" aria-selected="${VIEW === "compare"}">เทียบราคาแต่ละใบ</button>
+    </div>
+    ${r.lockedKeys.size ? `<div class="lockbar"><span>★ เลือกอาร์ตเอง ${r.lockedKeys.size} ใบ</span><button type="button" data-clear-locks>รีเซ็ตทั้งหมด</button></div>` : ""}
+  </div>`;
+
+  const mainBody = VIEW === "compare"
+    ? renderCompare(o, r)
+    : `<div class="layout">
+        <div>${binders || ""}${missing}</div>
+        <div class="side">
+          <div class="box"><h3>ถ้าซื้อร้านเดียว</h3>${cmp}
+            <p>แผนจะเลือกให้ได้การ์ดครบที่สุดก่อน แล้วค่อยหาราคาต่ำสุด เปลี่ยนค่าส่งหรือสภาพทางซ้ายได้ ผลจะอัปเดตทันที</p></div>
+          ${DATA.skipped.length ? `<div class="box"><h3>ข้ามไป</h3><p style="margin:0">basic land: ${esc(DATA.skipped.join(", "))}</p></div>` : ""}
+        </div>
+      </div>`;
+
   $("#out").innerHTML = `
     <div class="sum">
       <div class="bigtag"><small>ราคารวมทั้งหมด</small><b>${baht(r.total)}</b></div>
@@ -696,17 +928,140 @@ function render(o) {
       <div class="acts"><button class="btn" data-copy="all">คัดลอกทั้งหมด</button><button class="btn" id="csv">ดาวน์โหลด CSV</button></div>
     </div>
     ${notes}
-    <div class="layout">
-      <div>${binders || ""}${missing}</div>
-      <div class="side">
-        <div class="box"><h3>ถ้าซื้อร้านเดียว</h3>${cmp}
-          <p>แผนจะเลือกให้ได้การ์ดครบที่สุดก่อน แล้วค่อยหาราคาต่ำสุด เปลี่ยนค่าส่งหรือสภาพทางซ้ายได้ ผลจะอัปเดตทันที</p></div>
-        ${DATA.skipped.length ? `<div class="box"><h3>ข้ามไป</h3><p style="margin:0">basic land: ${esc(DATA.skipped.join(", "))}</p></div>` : ""}
-      </div>
-    </div>`;
+    ${viewbar}
+    ${mainBody}`;
   $("#csv").onclick = csv;
   $("#refresh").onclick = () => search(true);
+  if (VIEW === "compare") {
+    $("#cmp-q").oninput = e => { CMP_Q = e.target.value; render(opts()); const el = $("#cmp-q"); el.focus(); el.setSelectionRange(el.value.length, el.value.length); };
+    $("#cmp-sort").onchange = e => { CMP_SORT = e.target.value; render(opts()); };
+  }
 }
+
+/* ═════════ art & price picker modal ═════════ */
+function openArtModal(key) {
+  if (!DATA || !PLAN) return;
+  MODAL = {key, store:"all", sort:"price", q:""};
+  document.body.style.overflow = "hidden";
+  renderModal();
+}
+function closeArtModal() {
+  MODAL = null;
+  document.body.style.overflow = "";
+  $("#modal-root").innerHTML = "";
+}
+function renderModal() {
+  if (!MODAL || !DATA || !PLAN) return;
+  const card = DATA.deck.find(c => c.key === MODAL.key);
+  if (!card) { closeArtModal(); return; }
+  const allList = PLAN.allBy[card.key] || [];
+  const pin = LOCKS.get(card.key);
+  const pinnedList = pin && pin.size ? allList.filter(l => pin.has(lid(l))) : [];
+  const selQty = pinnedList.reduce((a, l) => a + l.qty, 0);
+  const inPlanIds = new Set(PLAN.picks.filter(p => p.card === card.key).map(lid));
+
+  const storeCounts = new Map();
+  for (const l of allList) storeCounts.set(l.store, (storeCounts.get(l.store) || 0) + 1);
+  if (MODAL.store !== "all" && !storeCounts.has(MODAL.store)) MODAL.store = "all";
+
+  const mq = MODAL.q.trim().toLowerCase();
+  let shown = allList.filter(l =>
+    (MODAL.store === "all" || l.store === MODAL.store) &&
+    (!mq || `${l.title} ${l.set_name} ${l.condition} ${l.foil ? "foil" : ""}`.toLowerCase().includes(mq)));
+  if (MODAL.sort === "cond") shown = [...shown].sort((a, b) => COND[a.condition] - COND[b.condition] || a.price - b.price);
+  else if (MODAL.sort === "store") shown = [...shown].sort((a, b) => a.store.localeCompare(b.store) || a.price - b.price);
+
+  const planSummary = PLAN.picks.filter(p => p.card === card.key)
+    .map(p => `${SHORT[p.store]} ${p.buy}× (${baht(p.price)})`).join(", ") || "ยังไม่ได้เลือก";
+
+  const statusHtml = pinnedList.length
+    ? `<div><span class="${selQty < card.qty ? "warn" : "oktxt"}">★ เลือกอาร์ตเอง ${pinnedList.length} รายการ (สต็อกรวม ${selQty}/${card.qty} ใบ)</span>${selQty < card.qty ? " — คลิกเลือกเพิ่มอีกได้ หรือกดยืนยันเพื่อเอาเท่าที่มี" : " — คลิกใบอื่นเพื่อเปลี่ยน หรือคลิกใบเดิมเพื่อยกเลิก"}</div>
+       <div class="acts"><button type="button" class="btn" id="m-reset">กลับเป็นอัตโนมัติ</button><button type="button" class="btn go" id="m-done">เสร็จสิ้น</button></div>`
+    : `<div><b>โหมดอัตโนมัติ</b> — แผนปัจจุบัน: ${esc(planSummary)} · คลิกการ์ดด้านล่างเพื่อล็อกอาร์ตที่ต้องการ</div>
+       <div class="acts"><button type="button" class="btn go" id="m-done">เสร็จสิ้น</button></div>`;
+
+  const pills = `<button type="button" class="mpill" data-mstore="all" aria-pressed="${MODAL.store === "all"}">ทุกร้าน (${allList.length})</button>` +
+    SHOPS.filter(s => storeCounts.has(s.id)).map(s =>
+      `<button type="button" class="mpill" style="--c:var(--${s.id})" data-mstore="${s.id}" aria-pressed="${MODAL.store === s.id}"><i></i>${SHORT[s.id]} (${storeCounts.get(s.id)})</button>`).join("");
+
+  const cardsHtml = shown.map(l => {
+    const id = lid(l);
+    const isSel = !!(pin && pin.has(id));
+    const isInPlan = !pinnedList.length && inPlanIds.has(id);
+    const title = l.store === "1stpick" ? l.title.replace(/\s*\[[^\]]*\]\s*$/, "") : l.title;
+    const img = l.image || scry(card.name);
+    const chips = `<span class="chip c-${l.condition.toLowerCase()}">${l.condition}</span>` + (l.foil ? `<span class="chip foilc">FOIL</span>` : "");
+    return `<div class="art-item ${l.foil ? "foil" : ""} ${isSel ? "sel" : ""} ${isInPlan ? "inplan" : ""}" data-art="${esc(id)}" style="--c:var(--${l.store})">
+      <div class="sleeve">
+        <span class="art-store"><i></i>${SHORT[l.store]}</span>
+        <span class="chips">${chips}</span>
+        <img loading="lazy" alt="${esc(title)}" src="${esc(img)}" data-fb="${esc(scry(card.name))}" onerror="imgFail(this)">
+        <span class="sticker">${baht(l.price)}</span>
+        ${isSel ? `<span class="art-selbadge">✓ เลือกแล้ว</span>` : isInPlan ? `<span class="art-planbadge">แผนปัจจุบัน</span>` : ""}
+      </div>
+      <div class="cap"><div class="n" title="${esc(title)}">${esc(title)}</div><div class="s" title="${esc(l.set_name)}">${esc(l.set_name || "—")}</div></div>
+      <div class="art-foot"><span>มี ${l.qty} ใบ</span><a href="${esc(l.url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">ดูหน้าร้าน ↗</a></div>
+    </div>`;
+  }).join("");
+
+  $("#modal-root").innerHTML = `<div class="modal-bg" id="m-bg">
+    <div class="modal" role="dialog" aria-modal="true" aria-label="เลือกอาร์ตและเทียบราคา ${esc(card.name)}">
+      <div class="modal-hd">
+        <h2>${esc(card.name)} <span>ต้องการ ${card.qty} ใบ</span></h2>
+        <button type="button" class="modal-close" id="m-close" aria-label="ปิด">✕</button>
+      </div>
+      <div class="modal-status">${statusHtml}</div>
+      <div class="modal-bar">
+        <div class="mpills">${pills}</div>
+        <input type="text" id="m-q" value="${esc(MODAL.q)}" placeholder="กรองเซต / borderless…">
+        <select id="m-sort" aria-label="เรียงลำดับ">
+          <option value="price" ${MODAL.sort === "price" ? "selected" : ""}>ราคาถูกสุด</option>
+          <option value="cond" ${MODAL.sort === "cond" ? "selected" : ""}>สภาพดีสุด</option>
+          <option value="store" ${MODAL.sort === "store" ? "selected" : ""}>แยกร้าน</option>
+        </select>
+      </div>
+      <div class="modal-body">
+        ${shown.length ? `<div class="art-grid">${cardsHtml}</div>` : `<div class="modal-empty">ไม่พบรายการที่ตรงกับตัวกรอง</div>`}
+      </div>
+    </div>
+  </div>`;
+
+  $("#m-close").onclick = closeArtModal;
+  $("#m-done").onclick = closeArtModal;
+  $("#m-bg").onclick = e => { if (e.target.id === "m-bg") closeArtModal(); };
+  if ($("#m-reset")) $("#m-reset").onclick = () => { LOCKS.delete(card.key); render(opts()); renderModal(); };
+  $("#m-q").oninput = e => { MODAL.q = e.target.value; renderModal(); const el = $("#m-q"); el.focus(); el.setSelectionRange(el.value.length, el.value.length); };
+  $("#m-sort").onchange = e => { MODAL.sort = e.target.value; renderModal(); };
+}
+
+document.addEventListener("click", e => {
+  const v = e.target.closest("[data-view]");
+  if (v && DATA) { VIEW = v.dataset.view; render(opts()); return; }
+  if (e.target.closest("[data-clear-locks]") && DATA) { LOCKS.clear(); render(opts()); return; }
+  const pk = e.target.closest("[data-pick]");
+  if (pk && DATA) { openArtModal(pk.dataset.pick); return; }
+  const ms = e.target.closest("[data-mstore]");
+  if (ms && MODAL) { MODAL.store = ms.dataset.mstore; renderModal(); return; }
+  const art = e.target.closest("[data-art]");
+  if (art && MODAL && DATA && PLAN) {
+    const id = art.dataset.art;
+    const card = DATA.deck.find(c => c.key === MODAL.key);
+    if (!card) return;
+    const allList = PLAN.allBy[card.key] || [];
+    const cur = LOCKS.get(card.key) || new Set();
+    if (cur.has(id)) {
+      cur.delete(id);
+      if (cur.size) LOCKS.set(card.key, cur); else LOCKS.delete(card.key);
+    } else {
+      const selQty = allList.filter(l => cur.has(lid(l))).reduce((a, l) => a + l.qty, 0);
+      if (selQty >= card.qty) LOCKS.set(card.key, new Set([id]));
+      else { cur.add(id); LOCKS.set(card.key, cur); }
+    }
+    render(opts());
+    renderModal();
+  }
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape" && MODAL) closeArtModal(); });
 
 /* ═════════ ordering ═════════
    Shopify shops: cart permalink /cart/<variant>:<qty>,… → checkout with the exact printings in this plan
