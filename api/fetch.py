@@ -1,5 +1,7 @@
 """Vercel Python function: GET /api/fetch?store=sabai&card=Lightning%20Bolt[&fresh=1]
 
+ร้านที่มี bulk (Sabai): GET /api/fetch?store=sabai&cards=A|B|C (ไม่เกิน 100 ใบ)
+
 หนึ่ง request = การ์ดหนึ่งใบจากร้านเดียว เพื่อให้ Vercel CDN cache ต่อใบได้ และใช้ร่วมกันทุกคน
 (Cache-Control: s-maxage) — browser ก็ cache ซ้ำอีกชั้น (max-age)"""
 import json
@@ -24,7 +26,10 @@ def run(path: str):
     get = lambda k: (qs.get(k) or [""])[0]
     fresh = bool(get("fresh"))
     try:
-        body = mtgdeal.fetch_card(get("store"), get("card"), fresh=fresh)
+        if get("cards"):
+            body = mtgdeal.fetch_bulk(get("store"), get("cards").split("|"))
+        else:
+            body = mtgdeal.fetch_card(get("store"), get("card"), fresh=fresh)
         return 200, body, CACHE_FRESH if fresh else CACHE_OK
     except ValueError as e:
         return 400, {"error": str(e)}, "no-store"

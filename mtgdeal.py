@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import csv
 import hashlib
+from http.cookiejar import CookieJar
 import itertools
 import json
 import os
@@ -70,6 +71,11 @@ def base_listing_name(name: str) -> str:
     name = re.sub(r"\s*[\(\[].*$", "", name)
     name = re.sub(r"\s+-\s+.*$", "", name)
     return name.strip()
+
+
+def says_foil(text: str) -> bool:
+    """'Surge Foil' -> True ; 'Standard Showdown Non-Foil' -> False"""
+    return "foil" in re.sub(r"non[\s-]?foil", "", text.lower())
 
 
 def http(url: str, method="GET", data=None, headers=None, timeout=30, retries=3):
@@ -262,16 +268,60 @@ class Sabai(Store):
                 continue
             if not r.get("status") or int(r.get("quantity") or 0) <= 0:
                 continue
-            foil = r.get("variation") == "foil" or "foil" in r["name"].lower()
+            foil = r.get("variation") == "foil" or says_foil(r["name"])
             out.append(Listing(self.name, card.key, r["name"], r.get("expansion") or "",
                                "NM", foil, float(r["price"]), int(r["quantity"]),
                                f"{self.BASE}/products/view/{r['id']}",
                                r.get("ck_image_path") or (self.BASE + r["image_path"] if r.get("image_path") else "")))
         return out
 
+    BULK_CAP = 10  # the import preview lists at most this many printings per card (the cheapest ones)
+
+    def bulk(self, deck) -> list[tuple[list[Listing], bool]]:
+        """Many cards in one request, via the shop's decklist-import preview (adds nothing to a cart).
+        -> per card, in order: (cheapest listings, more). more=True: there may be further
+        printings, so use _search() when the complete list matters."""
+        jar = CookieJar()
+        op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+        with op.open(urllib.request.Request(self.BASE + "/import", headers={"User-Agent": UA}), timeout=25) as r:
+            r.read()
+        token = next((c.value for c in jar if c.name == "XSRF-TOKEN"), "")
+        # The preview matches names literally and Sabai stores them without accents. Asking for a
+        # huge quantity makes it list every printing (up to BULK_CAP) instead of just enough copies.
+        names = [unicodedata.normalize("NFKD", c.name).encode("ascii", "ignore").decode() for c in deck]
+        body = {"mode": "text", "game": "mtg", "csv": "", "text": "\n".join(f"999 {n}" for n in names)}
+        req = urllib.request.Request(self.BASE + "/cart/import/preview", data=json.dumps(body).encode(), headers={
+            "User-Agent": UA, "Accept": "application/json", "Content-Type": "application/json",
+            "X-Requested-With": "XMLHttpRequest", "X-XSRF-TOKEN": urllib.parse.unquote(token)})
+        with op.open(req, timeout=25) as r:
+            d = json.loads(r.read().decode("utf-8"))
+        rows: dict[str, list] = {}
+        for r in d["found"] + d["partial"]:
+            rows.setdefault(norm(r["typed_name"]), []).append(r)
+        answered = set(rows) | {norm(r["name"]) for r in d["notFound"]}
+        out = []
+        for c in deck:
+            rs = rows.get(c.key, [])
+            ls = [Listing(self.name, c.key, r["name"], r.get("expansion") or "", "NM",
+                          r.get("variation") == "foil" or says_foil(r["name"]),
+                          float(r["price"]), int(r["available_qty"]),
+                          f"{self.BASE}/products/view/{r['product_id']}",
+                          self.BASE + r["image_path"] if r.get("image_path") else "")
+                  for r in rs if int(r.get("available_qty") or 0) > 0]
+            out.append((ls, len(rs) >= self.BULK_CAP or c.key not in answered))
+        return out
+
     def fetch(self, deck):
+        out, rest = [], deck
+        if len(deck) > 1:
+            try:
+                res = self.bulk(deck)
+                out = [l for ls, more in res if not more for l in ls]
+                rest = [c for c, (_, more) in zip(deck, res) if more]
+            except Exception as e:  # the per-card search below still works
+                print(f"  ! sabai bulk: {e}", file=sys.stderr)
         with ThreadPoolExecutor(self.workers) as ex:
-            return [l for ls in ex.map(self._safe, deck) for l in ls]
+            return out + [l for ls in ex.map(self._safe, rest) for l in ls]
 
     def _safe(self, card):
         try:
@@ -393,7 +443,7 @@ class FirstPick(Store):
                     if qty <= 0:
                         continue
                     t = (v.get("title") or "").lower()
-                    foil = "foil" in t
+                    foil = says_foil(t)
                     cond = next((cv for ck, cv in self.COND_MAP.items() if ck in t), "NM")
                     out.append(Listing(self.name, c.key, p.get("title", ""), p.get("setName") or "",
                                        cond, foil, float(v.get("price") or 0), qty,
@@ -601,7 +651,7 @@ class Yannick(PerCardStore):
                 if "sealed" in t:  # Secret Lair boxes etc. share card names
                     continue
                 cond = next((c for k, c in self.COND if k in t), "NM")
-                out.append(Listing(self.name, card.key, r["title"], set_code, cond, "foil" in t,
+                out.append(Listing(self.name, card.key, r["title"], set_code, cond, says_foil(t),
                                    float(v.get("price") or 0) / 100, qty, self.SITE + r["href"], img,
                                    str(v.get("id") or "")))
         return [l for l in out if l.price > 0]
@@ -684,7 +734,7 @@ def optimize(deck, listings, shipping: dict[str, float], max_stores=None):
     for l in listings:
         by_card.setdefault(l.card, []).append(l)
     for v in by_card.values():
-        v.sort(key=lambda l: (l.price, COND_RANK[l.condition]))
+        v.sort(key=lambda l: (l.price, not l.foil, COND_RANK[l.condition]))  # same price: foil first
 
     names = sorted({l.store for l in listings}) or list(shipping)
     best = None
@@ -695,7 +745,8 @@ def optimize(deck, listings, shipping: dict[str, float], max_stores=None):
             picks, missing, cost = fill(deck, by_card, set(subset))
             used = {p.listing.store for p in picks}
             total = cost + sum(shipping.get(s, 0) for s in used)
-            score = (sum(missing.values()), total)
+            foils = sum(p.qty for p in picks if p.listing.foil)
+            score = (sum(missing.values()), round(total, 2), -foils)
             if best is None or score < best[0]:
                 best = (score, picks, missing, cost, total, used)
     _, picks, missing, cost, total, used = best
@@ -864,6 +915,18 @@ def fetch_card(store: str, name: str, fresh=False) -> dict:
     listings = shop.fetch([card])
     return {"v": API_VERSION, "store": store, "card": name, "fetched_at": int(time.time()),
             "secs": round(time.time() - t, 2), "listings": [asdict(l) for l in listings]}
+
+
+def fetch_bulk(store: str, names: list[str]) -> dict:
+    """API ของ webapp: การ์ดหลายใบในครั้งเดียว (เฉพาะร้านที่มี bulk) — results เรียงตาม names"""
+    if not hasattr(STORES.get(store), "bulk"):
+        raise ValueError(f"ร้าน {store} ค้นหลายใบพร้อมกันไม่ได้")
+    names = [re.sub(r"\s+", " ", n).strip() for n in names]
+    if not 0 < len(names) <= 100 or any(not n or len(n) > 150 for n in names):
+        raise ValueError("รายชื่อการ์ดไม่ถูกต้อง")
+    res = STORES[store](Cache(0, False)).bulk([DeckEntry(n, 1) for n in names])
+    return {"v": API_VERSION, "store": store, "fetched_at": int(time.time()),
+            "results": [{"listings": [asdict(l) for l in ls], "more": more} for ls, more in res]}
 
 
 def main(argv=None):

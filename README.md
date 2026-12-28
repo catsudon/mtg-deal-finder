@@ -18,7 +18,7 @@ npx vercel --prod            # deploy ขึ้น Vercel (ฟังก์ชั
   - **1st Pick / Yannick** (Shopify): ปุ่ม "สั่งซื้อทั้งหมด" เปิดหน้าชำระเงินพร้อมการ์ด printing/สภาพตรงตามแผน (Shopify cart permalink `/cart/<variant>:<qty>,…`)
   - **Sabai**: ปุ่ม "คัดลอก + เปิดหน้า import" คัดลอกรายการแล้วเปิด sabaicards.com/import ให้วาง
   - ร้านอื่น: คัดลอกรายการ + เปิดร้าน
-- หมายเหตุ: หน้า import ของ Sabai (`/cart/import/preview`) ไม่ได้ใช้ค้นราคา เพราะช้ากว่า (≈17 วิ / 7 บรรทัด) และคืนแค่ printing ที่ร้านเลือกให้ ไม่ใช่ทุกตัวเลือก
+- Sabai ค้นทั้งเด็คในครั้งเดียวผ่าน `/cart/import/preview` (≈0.3 วิ) ซึ่งคืนไม่เกิน 10 printing ที่ถูกสุดต่อใบ จึงค้นทีละใบเพิ่มเฉพาะตอนที่ 10 อันนั้นไม่พอ: สต็อกหลังกรองไม่ครบ, ล็อกอาร์ตไว้ หรือเปิดหน้าเลือกอาร์ต
 - Vercel รันที่ region sin1 (สิงคโปร์) ใกล้ร้านในไทย
 
 ## CLI
@@ -45,7 +45,7 @@ pbpaste | python3 mtgdeal.py -                    # อ่านจาก stdin
 
 | ร้าน | ดึงข้อมูลยังไง |
 |---|---|
-| Sabai Cards | ค้นทีละใบผ่าน `/products/singles?search=` (Inertia JSON) |
+| Sabai Cards | ทั้งเด็คผ่าน `/cart/import/preview` + ค้นทีละใบผ่าน `/products/singles?search=` (Inertia JSON) เมื่อต้องการครบทุก printing |
 | Fizzy | ค้นทีละใบผ่าน `api.fizzyhobbystore.com/api/v1/cards` (แยกราคาตามสภาพ NM/EX/VG/G) |
 | 1st Pick | ส่งทั้ง decklist ทีเดียวผ่าน BinderPOS decklist API |
 | Yannick The Gathering | Shopify: หน้า `/search?q=title:"…"` มี JSON stock ของแต่ละ variant ฝังอยู่ |

@@ -225,6 +225,13 @@ select,input[type=text]{width:100%;height:40px;background:var(--vinyl-2);border:
 .err h2{margin:0 0 6px;font:700 18px var(--display);color:var(--miss)}
 .err p{margin:0;color:var(--muted)}
 
+.rm{width:26px;height:26px;padding:0;flex:none;border-radius:50%;border:1px solid var(--seam-2);background:var(--vinyl-2);color:var(--muted);font-size:12px;line-height:1;cursor:pointer;transition:color .15s,border-color .15s}
+.rm:hover,.rm:focus-visible{color:var(--miss);border-color:var(--miss)}
+.pocket .rm{position:absolute;top:-10px;right:-3px;z-index:3}
+#undo{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:49;display:flex;align-items:center;gap:12px;max-width:calc(100vw - 32px);
+  background:var(--ink);color:var(--vinyl);font-size:14px;padding:9px 10px 9px 18px;border-radius:999px;box-shadow:0 8px 24px rgba(0,0,0,.45)}
+#undo button{border:0;background:none;color:inherit;font-weight:600;cursor:pointer;white-space:nowrap;padding:6px 8px}
+#undo [data-undo]{background:var(--vinyl);color:var(--ink);padding:6px 12px;border-radius:999px}
 #stale{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:50;display:flex;align-items:center;gap:12px;
   background:var(--sticker);color:var(--sticker-ink);font-weight:600;padding:10px 12px 10px 18px;border-radius:999px;box-shadow:0 10px 30px rgba(0,0,0,.5)}
 #stale button{border:0;background:var(--sticker-ink);color:var(--sticker);font-weight:600;padding:6px 12px;border-radius:999px;cursor:pointer}
@@ -342,7 +349,7 @@ select,input[type=text]{width:100%;height:40px;background:var(--vinyl-2);border:
 <aside>
   <form id="f">
     <div class="grp">
-      <div class="lbl"><label for="deck">Decklist</label><button type="button" id="sample">ใส่เด็คตัวอย่าง</button></div>
+      <div class="lbl"><label for="deck">Decklist</label><span><button type="button" id="paste">ล้างแล้ววาง</button><button type="button" id="sample">ใส่เด็คตัวอย่าง</button></span></div>
       <textarea id="deck" spellcheck="false" placeholder="4 Lightning Bolt&#10;4 Counterspell&#10;1 Sol Ring&#10;&#10;Sideboard&#10;2 Pyroblast"></textarea>
       <div class="hint" id="deckinfo">วางจาก Moxfield, Arena หรือ MTGO ได้เลย</div>
     </div>
@@ -363,7 +370,7 @@ select,input[type=text]{width:100%;height:40px;background:var(--vinyl-2);border:
 
     <div class="grp row2">
       <div><div class="lbl"><label for="maxs">ซื้อไม่เกิน</label></div>
-        <select id="maxs"><option value="">กี่ร้านก็ได้</option><option value="1">1 ร้าน</option><option value="2">2 ร้าน</option></select></div>
+        <select id="maxs"><option value="">กี่ร้านก็ได้</option><option value="1">1 ร้าน</option><option value="2">2 ร้าน</option><option value="3">3 ร้าน</option><option value="4">4 ร้าน</option><option value="5">5 ร้าน</option></select></div>
       <div><div class="lbl"><label for="excl">ไม่เอาคำว่า</label></div>
         <input type="text" id="excl" placeholder="showcase, borderless"></div>
     </div>
@@ -451,6 +458,16 @@ function setCond(v) {
 }
 $("#cond").addEventListener("click", e => { if (e.target.dataset.v) { setCond(e.target.dataset.v); changed(); } });
 $("#sample").onclick = () => { $("#deck").value = SAMPLE; deckInfo(); save(); };
+$("#paste").onclick = async () => {
+  const d = $("#deck"); let t = null;
+  try { t = await navigator.clipboard.readText(); } catch {}
+  d.focus(); d.select();
+  if (t === null) { $("#deckinfo").textContent = "เบราว์เซอร์ไม่ให้อ่านคลิปบอร์ด กดวางเองได้เลย จะทับของเดิมให้"; return; }
+  if (!t.trim()) { $("#deckinfo").textContent = "คลิปบอร์ดว่าง ยังไม่ได้ลบของเดิม"; return; }
+  // insertText keeps Ctrl+Z working, so the old list can be recovered
+  if (!document.execCommand("insertText", false, t)) d.value = t;
+  d.scrollTop = 0; deckInfo(); save();
+};
 $("#shops").addEventListener("change", e => {
   if (e.target.dataset.shop) e.target.closest(".shop-row").classList.toggle("off", !e.target.checked);
   changed();
@@ -542,22 +559,25 @@ function changed() {
   save();
   if (!DATA) return;
   const o = opts(), {deck, skipped} = parseDeck(o.decklist, o.include_maybe, o.include_basics);
-  if (deck.length && have(o.stores, deck)) { DATA = {...DATA, deck, skipped, stores:o.stores}; render(o); if (MODAL) renderModal(); }
+  if (deck.length && have(o.stores, deck)) { DATA = {...DATA, deck, skipped, stores:o.stores}; render(o); if (MODAL) renderModal(); topUp(o); }
 }
 function listingsFor(s) {
   return DATA.deck.flatMap(c => MEM.get(mk(s, c.key))?.listings || []);
 }
 
-/* ═════════ optimiser (same algorithm as mtgdeal.py) ═════════ */
-function optimize(o) {
+function listingFilter(o) {
   const excl = (o.allow_all ? [] : DEFAULT_EXCLUDE).concat(o.exclude.split(",").map(s => s.trim().toLowerCase()).filter(Boolean));
   const maxRank = COND[o.min_condition];
-  const all = o.stores.flatMap(listingsFor).filter(l =>
-    COND[l.condition] <= maxRank && !(o.no_foil && l.foil) &&
-    !excl.some(e => `${l.title} ${l.set_name}`.toLowerCase().includes(e)));
+  return l => COND[l.condition] <= maxRank && !(o.no_foil && l.foil) &&
+    !excl.some(e => `${l.title} ${l.set_name}`.toLowerCase().includes(e));
+}
+
+/* ═════════ optimiser (same algorithm as mtgdeal.py) ═════════ */
+function optimize(o) {
+  const all = o.stores.flatMap(listingsFor).filter(listingFilter(o));
   const allBy = {};
   for (const l of all) (allBy[l.card] ||= []).push(l);
-  for (const k in allBy) allBy[k].sort((a, b) => a.price - b.price || COND[a.condition] - COND[b.condition]);
+  for (const k in allBy) allBy[k].sort((a, b) => a.price - b.price || b.foil - a.foil || COND[a.condition] - COND[b.condition]);  // same price: foil first
 
   // apply per-card art locks (fall back to allBy if none of the locked listings pass current filters)
   const by = {}, lockedKeys = new Set();
@@ -595,7 +615,9 @@ function optimize(o) {
     r.ship = [...used].reduce((a, s) => a + (o.shipping[s] || 0), 0);
     r.total = r.cost + r.ship; r.used = used;
     r.short = r.missing.reduce((a, m) => a + m.qty, 0);
-    if (!best || r.short < best.short || (r.short === best.short && r.total < best.total)) best = r;
+    r.foils = r.picks.reduce((a, p) => a + (p.foil ? p.buy : 0), 0);
+    const d = best && (r.short - best.short || Math.round((r.total - best.total) * 100) || best.foils - r.foils);
+    if (!best || d < 0) best = r;
   }
   if (!best) best = {...fill(new Set()), ship:0, total:0, used:new Set()};
   best.need = DATA.deck.reduce((a, c) => a + c.qty, 0);
@@ -626,6 +648,49 @@ async function getCard(store, card, fresh) {
   MEM.set(mk(store, card.key), {listings:j.listings.map(l => ({...l, card:card.key})), at:j.fetched_at || now()});
 }
 
+/* Bulk shops answer the whole deck in one request, but list only the cheapest printings of each card.
+   Such entries carry more:true until getCard() replaces them with the full list. */
+const BULK = new Set(["sabai"]), BULK_MAX = 60;
+async function getCards(store, cards, fresh) {
+  const q = new URLSearchParams({store, cards:cards.map(c => c.name).join("|"), v:APP_V});
+  if (fresh) q.set("fresh", Date.now());
+  const res = await fetch("/api/fetch?" + q, fresh ? {cache:"reload"} : {});
+  const j = await res.json();
+  if (!res.ok || j.results?.length !== cards.length) throw new Error(j.error || res.status);
+  cards.forEach((c, i) => MEM.set(mk(store, c.key), {
+    listings:j.results[i].listings.map(l => ({...l, card:c.key})), more:j.results[i].more, at:j.fetched_at || now()}));
+}
+const hasMore = (s, key) => !!MEM.get(mk(s, key))?.more;
+const FILLING = new Set();         // "store|cardkey" being completed right now
+/* Fetch the full list where the cheapest printings are not enough: too few copies left after the
+   filters, a possible same-price foil, art picked by hand, or the picker is open (key). Otherwise the plan is already optimal. */
+async function topUp(o, key = null, fresh = false) {
+  const ok = listingFilter(o), jobs = [];
+  for (const s of o.stores) for (const c of DATA.deck) {
+    const id = mk(s, c.key), e = MEM.get(id);
+    if (!e?.more || FILLING.has(id)) continue;
+    // printings beyond the cut-off may cost the same as the last one listed, and be foil → at that price count foils only
+    const last = Math.max(...e.listings.map(l => l.price));
+    const enough = e.listings.filter(l => ok(l) && (l.price < last || l.foil)).reduce((a, l) => a + l.qty, 0) >= c.qty;
+    if (c.key === key || LOCKS.has(c.key) || !enough) { jobs.push([s, c]); FILLING.add(id); }
+  }
+  if (!jobs.length) return;
+  if (MODAL) renderModal();
+  const errors = DATA.errors;
+  await Promise.all([0, 1].map(async () => {
+    for (let job; (job = jobs.shift()); ) {
+      const [s, c] = job;
+      try { await getCard(s, c, fresh); }
+      catch (err) { errors[s] = {n:(errors[s]?.n || 0) + 1, msg:err.message}; }
+      finally { FILLING.delete(mk(s, c.key)); }
+    }
+  }));
+  if (DATA?.errors !== errors || !DATA.deck.length || $("#go").disabled) return;  // a newer search took over
+  const el = document.activeElement, caret = el?.selectionStart;  // keep typing in a filter box undisturbed
+  render(opts()); if (MODAL) renderModal();
+  if (el?.id && !el.isConnected) { const n = document.getElementById(el.id); n?.focus(); if (caret != null) n?.setSelectionRange?.(caret, caret); }
+}
+
 async function search(fresh = false) {
   const o = opts();
   if (!o.decklist.trim()) { $("#deck").focus(); return; }
@@ -633,6 +698,7 @@ async function search(fresh = false) {
   const {deck, skipped} = parseDeck(o.decklist, o.include_maybe, o.include_basics);
   if (!deck.length) { showError("ไม่เจอการ์ดใน decklist", "ใส่ทีละบรรทัดแบบ “4 Lightning Bolt” (basic land ข้ามให้อัตโนมัติ)"); return; }
   save();
+  REMOVED.length = 0; undoBar();
   DATA = {deck, skipped, stores:o.stores, errors:{}};
 
   const jobs = [], prog = {};
@@ -652,11 +718,23 @@ async function search(fresh = false) {
   // round-robin across shops so every shop progresses together
   jobs.sort((a, b) => deck.indexOf(a[1]) - deck.indexOf(b[1]));
   let last = 0;
+  // bulk shops first try the whole deck at once; if that fails, run() queues the cards one by one
+  for (const s of o.stores.filter(s => BULK.has(s))) {
+    const cards = jobs.filter(j => j[0] === s).map(j => j[1]);
+    if (cards.length < 2) continue;
+    for (let k = jobs.length - 1; k >= 0; k--) if (jobs[k][0] === s) jobs.splice(k, 1);
+    while (cards.length) jobs.unshift([s, cards.splice(0, BULK_MAX)]);
+  }
   const busy = {}, cap = s => PER_SHOP[s] || PER_SHOP_DEFAULT;
   const run = async ([s, c]) => {
     busy[s] = (busy[s] || 0) + 1;
-    try { await getCard(s, c, fresh); prog[s].done++; }
-    catch (err) { prog[s].fail++; DATA.errors[s] = {n:(DATA.errors[s]?.n || 0) + 1, msg:err.message}; }
+    try {
+      if (Array.isArray(c)) await getCards(s, c, fresh); else await getCard(s, c, fresh);
+      prog[s].done += Array.isArray(c) ? c.length : 1;
+    }
+    catch (err) {
+      if (Array.isArray(c)) { jobs.push(...c.map(x => [s, x])); return; }
+      prog[s].fail++; DATA.errors[s] = {n:(DATA.errors[s]?.n || 0) + 1, msg:err.message}; }
     finally { busy[s]--; }
     if (Date.now() - last > 120) { last = Date.now(); renderLoading(o.stores, prog, deck.length); }
   };
@@ -679,8 +757,48 @@ async function search(fresh = false) {
   const failedAll = o.stores.every(s => prog[s].fail === deck.length);
   if (failedAll) { showError("ค้นไม่สำเร็จ", Object.values(DATA.errors)[0]?.msg || "ไม่ทราบสาเหตุ"); DATA = null; return; }
   render(o);
+  topUp(o, null, fresh);
 }
 $("#f").addEventListener("submit", e => { e.preventDefault(); search(false); });
+
+/* ═════════ remove a card (✕) ═════════
+   Takes its lines out of the decklist box, so the box always shows what is being bought. */
+const REMOVED = [];                // undo stack: {card, at, lines:[[lineNo, text]]}
+function removeCard(key) {
+  const at = DATA.deck.findIndex(c => c.key === key);
+  if (at < 0) return;
+  const lines = [], keep = [];
+  $("#deck").value.split("\n").forEach((l, i) =>
+    parseDeck(l, true, true).deck[0]?.key === key ? lines.push([i, l]) : keep.push(l));
+  REMOVED.push({card:DATA.deck[at], at, lines});
+  $("#deck").value = keep.join("\n");
+  if (MODAL) closeArtModal();
+  setDeck(DATA.deck.filter(c => c.key !== key));
+}
+function undoRemove() {
+  const u = REMOVED.pop();
+  if (!u || !DATA) return;
+  const text = $("#deck").value, all = text ? text.split("\n") : [];
+  for (const [i, l] of u.lines) all.splice(i, 0, l);
+  $("#deck").value = all.join("\n");
+  const deck = DATA.deck.filter(c => c.key !== u.card.key);
+  deck.splice(u.at, 0, u.card);
+  setDeck(deck);
+}
+function setDeck(deck) {
+  DATA = {...DATA, deck};
+  deckInfo(); save(); undoBar();
+  if (deck.length) { render(opts()); topUp(opts()); } else renderIntro();
+}
+function undoBar() {
+  $("#undo")?.remove();
+  const u = REMOVED.at(-1);
+  if (!u) return;
+  const d = document.createElement("div"); d.id = "undo"; d.setAttribute("role", "status");
+  d.innerHTML = `<span>เอา ${esc(u.card.name)} ออกแล้ว</span><button type="button" data-undo>เลิกทำ${REMOVED.length > 1 ? ` (${REMOVED.length})` : ""}</button><button type="button" data-undo-close aria-label="ปิด">✕</button>`;
+  document.body.append(d);
+}
+const xBtn = (key, name) => `<button type="button" class="rm" data-rm="${esc(key)}" title="เอาออกจากเด็ค" aria-label="เอา ${esc(name)} ออกจากเด็ค">✕</button>`;
 
 function staleBanner() {
   if ($("#stale")) return;
@@ -748,6 +866,7 @@ function pocketHtml(p, i, r) {
       ${chips ? `<span class="chips">${chips}</span>` : ""}
       <div class="cap"><div class="n">${esc(title)}</div><div class="s">${esc(p.set_name)}</div></div>
     </a>
+    ${xBtn(p.card, p.card_name)}
     ${avail.length ? `<button type="button" class="pocket-act ${locked ? "locked" : ""}" data-pick="${esc(p.card)}">${actLabel}</button>` : ""}
   </div>`;
 }
@@ -796,7 +915,7 @@ function renderCompare(o, r) {
       return `<td class="cmp-cell ${picked ? "picked" : ""} ${isCheapest ? "cheapest" : ""}" style="--c:var(--${s})"
           data-pick="${esc(c.key)}" title="คลิกเพื่อเทียบทุกรายการและเลือกอาร์ตของ ${esc(c.name)}">
         <div class="cmp-price num">${baht(picked ? picked.minPrice : best.price)}</div>
-        <div class="cmp-info">${condTag} · <span class="${totalStock < c.qty ? "low" : ""}">มี ${totalStock}</span>${sl.length > 1 ? ` (${sl.length})` : ""}</div>
+        <div class="cmp-info">${condTag} · <span class="${totalStock < c.qty ? "low" : ""}">มี ${totalStock}${hasMore(s, c.key) ? "+" : ""}</span>${sl.length > 1 ? ` (${sl.length}${hasMore(s, c.key) ? "+" : ""})` : ""}</div>
         ${picked ? `<span class="cmp-badge">✓ ซื้อ ${picked.buy}×</span>` : ""}
       </td>`;
     }).join("");
@@ -809,10 +928,11 @@ function renderCompare(o, r) {
             <div class="cmp-name" title="${esc(c.name)}">${esc(c.name)}</div>
             <div class="cmp-sub">
               <span class="cmp-qty">${c.qty}×</span>
-              ${list.length ? `<button type="button" class="cmp-artbtn ${locked ? "locked" : ""}" data-pick="${esc(c.key)}">${locked ? "★ อาร์ตที่เลือก" : `เลือกอาร์ต (${list.length})`}</button>`
+              ${list.length ? `<button type="button" class="cmp-artbtn ${locked ? "locked" : ""}" data-pick="${esc(c.key)}">${locked ? "★ อาร์ตที่เลือก" : `เลือกอาร์ต (${list.length}${o.stores.some(s => hasMore(s, c.key)) ? "+" : ""})`}</button>`
                 : `<span style="color:var(--miss)">ไม่มีของ</span>`}
             </div>
           </div>
+          ${xBtn(c.key, c.name)}
         </div>
       </td>
       ${cells}
@@ -876,7 +996,7 @@ function render(o) {
       <div class="page"><div class="pockets">${r.missing.map(m => {
         const avail = r.allBy[m.key] || [];
         const locked = r.lockedKeys.has(m.key);
-        return `<div class="pocket missing deal" style="--i:${i++}"><span class="qty">ขาด ${m.qty}</span>
+        return `<div class="pocket missing deal" style="--i:${i++}"><span class="qty">ขาด ${m.qty}</span>${xBtn(m.key, m.name)}
           <div class="sleeve"><img loading="lazy" alt="${esc(m.name)}" src="${scry(m.name)}" onerror="imgFail(this)"></div>
           <div class="cap"><div class="n">${esc(m.name)}</div><div class="s">${locked ? "สต็อกอาร์ตที่เลือกไม่พอ" : "ไม่มีในร้านที่เลือก"}</div></div>
           ${avail.length ? `<button type="button" class="pocket-act ${locked ? "locked" : ""}" data-pick="${esc(m.key)}">${locked ? "★ แก้ไขอาร์ตที่เลือก" : `ดูตัวเลือก (${avail.length})`}</button>` : ""}
@@ -944,6 +1064,7 @@ function openArtModal(key) {
   MODAL = {key, store:"all", sort:"price", q:""};
   document.body.style.overflow = "hidden";
   renderModal();
+  topUp(opts(), key);
 }
 function closeArtModal() {
   MODAL = null;
@@ -1008,6 +1129,7 @@ function renderModal() {
     <div class="modal" role="dialog" aria-modal="true" aria-label="เลือกอาร์ตและเทียบราคา ${esc(card.name)}">
       <div class="modal-hd">
         <h2>${esc(card.name)} <span>ต้องการ ${card.qty} ใบ</span></h2>
+        <button type="button" class="btn" data-rm="${esc(card.key)}" style="margin-left:auto">เอาใบนี้ออก</button>
         <button type="button" class="modal-close" id="m-close" aria-label="ปิด">✕</button>
       </div>
       <div class="modal-status">${statusHtml}</div>
@@ -1021,6 +1143,7 @@ function renderModal() {
         </select>
       </div>
       <div class="modal-body">
+        ${SHOPS.some(s => FILLING.has(mk(s.id, card.key))) ? `<div class="hint" id="m-filling" style="margin:0 0 12px">กำลังโหลดอาร์ตที่เหลือ…</div>` : ""}
         ${shown.length ? `<div class="art-grid">${cardsHtml}</div>` : `<div class="modal-empty">ไม่พบรายการที่ตรงกับตัวกรอง</div>`}
       </div>
     </div>
@@ -1038,6 +1161,10 @@ document.addEventListener("click", e => {
   const v = e.target.closest("[data-view]");
   if (v && DATA) { VIEW = v.dataset.view; render(opts()); return; }
   if (e.target.closest("[data-clear-locks]") && DATA) { LOCKS.clear(); render(opts()); return; }
+  if (e.target.closest("[data-undo]")) { undoRemove(); return; }
+  if (e.target.closest("[data-undo-close]")) { REMOVED.length = 0; undoBar(); return; }
+  const rm = e.target.closest("[data-rm]");
+  if (rm && DATA) { removeCard(rm.dataset.rm); return; }
   const pk = e.target.closest("[data-pick]");
   if (pk && DATA) { openArtModal(pk.dataset.pick); return; }
   const ms = e.target.closest("[data-mstore]");
