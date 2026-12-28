@@ -225,13 +225,14 @@ select,input[type=text]{width:100%;height:40px;background:var(--vinyl-2);border:
 .err h2{margin:0 0 6px;font:700 18px var(--display);color:var(--miss)}
 .err p{margin:0;color:var(--muted)}
 
-.rm{width:26px;height:26px;padding:0;flex:none;border-radius:50%;border:1px solid var(--seam-2);background:var(--vinyl-2);color:var(--muted);font-size:12px;line-height:1;cursor:pointer;transition:color .15s,border-color .15s}
-.rm:hover,.rm:focus-visible{color:var(--miss);border-color:var(--miss)}
-.pocket .rm{position:absolute;top:-10px;right:-3px;z-index:3}
-#undo{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:49;display:flex;align-items:center;gap:12px;max-width:calc(100vw - 32px);
-  background:var(--ink);color:var(--vinyl);font-size:14px;padding:9px 10px 9px 18px;border-radius:999px;box-shadow:0 8px 24px rgba(0,0,0,.45)}
-#undo button{border:0;background:none;color:inherit;font-weight:600;cursor:pointer;white-space:nowrap;padding:6px 8px}
-#undo [data-undo]{background:var(--vinyl);color:var(--ink);padding:6px 12px;border-radius:999px}
+.tog{width:34px;height:20px;padding:2px;flex:none;border-radius:999px;border:1px solid var(--seam-2);background:var(--vinyl-2);cursor:pointer;display:flex;transition:background .15s}
+.tog i{width:14px;height:14px;border-radius:50%;background:var(--muted);transition:transform .15s,background .15s}
+.tog[aria-checked=true]{background:var(--sticker);border-color:var(--sticker)}
+.tog[aria-checked=true] i{transform:translateX(14px);background:var(--sticker-ink)}
+.pocket .tog{position:absolute;top:-9px;right:-3px;z-index:3;box-shadow:0 2px 6px rgba(0,0,0,.4)}
+.pocket.off img{filter:grayscale(1) brightness(.55)}
+.pocket.off .cap,.cmp-tbl tr.off td>*:not(.cmp-card),.cmp-tbl tr.off .cmp-meta,.cmp-tbl tr.off .cmp-thumb{opacity:.45}
+.modal-hd .tog-l{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);white-space:nowrap}
 #stale{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:50;display:flex;align-items:center;gap:12px;
   background:var(--sticker);color:var(--sticker-ink);font-weight:600;padding:10px 12px 10px 18px;border-radius:999px;box-shadow:0 10px 30px rgba(0,0,0,.5)}
 #stale button{border:0;background:var(--sticker-ink);color:var(--sticker);font-weight:600;padding:6px 12px;border-radius:999px;cursor:pointer}
@@ -405,6 +406,7 @@ const SHOPS = [
 const LABEL = Object.fromEntries(SHOPS.map(s => [s.id, s.label]));
 const SHORT = Object.fromEntries(SHOPS.map(s => [s.id, s.label.replace(/ (Hobby Store|Cards|The Gathering|Card Store)$/, "")]));
 const lid = l => [l.store, l.card, l.cart_id || l.url, l.title, l.set_name, l.condition, l.foil ? 1 : 0, l.price].join("|");
+const OFF = new Set();             // cardKeys switched off by hand
 const LOCKS = new Map();           // cardKey -> Set<lid>
 let VIEW = "plan";                 // "plan" | "compare"
 let CMP_Q = "", CMP_SORT = "deck";
@@ -489,7 +491,7 @@ function deckInfo() {
 
 function opts() {
   return {
-    decklist: $("#deck").value,
+    decklist: $("#deck").value, off: [...OFF],
     stores: SHOPS.filter(s => $(`[data-shop="${s.id}"]`).checked).map(s => s.id),
     shipping: Object.fromEntries(SHOPS.map(s => [s.id, Math.max(0, +$(`[data-ship="${s.id}"]`).value || 0)])),
     min_condition: cond, max_stores: +$("#maxs").value || null, exclude: $("#excl").value,
@@ -502,7 +504,7 @@ function load() {
   let p; try { p = JSON.parse(localStorage.getItem(KEY)); } catch {}
   setCond(p?.min_condition || "MP");
   if (!p) return;
-  $("#deck").value = p.decklist || "";
+  $("#deck").value = p.decklist || ""; (p.off || []).forEach(k => OFF.add(k));
   SHOPS.forEach(s => {
     const on = p.stores ? p.stores.includes(s.id) : true;
     $(`[data-shop="${s.id}"]`).checked = on;
@@ -591,9 +593,10 @@ function optimize(o) {
     by[c.key] = list;
   }
 
+  const deck = DATA.deck.filter(c => !OFF.has(c.key));
   const fill = set => {
     const picks = [], missing = []; let cost = 0;
-    for (const c of DATA.deck) {
+    for (const c of deck) {
       let need = c.qty;
       for (const l of by[c.key] || []) {
         if (need <= 0) break;
@@ -620,7 +623,7 @@ function optimize(o) {
     if (!best || d < 0) best = r;
   }
   if (!best) best = {...fill(new Set()), ship:0, total:0, used:new Set()};
-  best.need = DATA.deck.reduce((a, c) => a + c.qty, 0);
+  best.need = deck.reduce((a, c) => a + c.qty, 0);
   best.short = best.missing.reduce((a, m) => a + m.qty, 0);
   best.single = o.stores.map(s => {
     const r = fill(new Set([s]));
@@ -668,7 +671,7 @@ async function topUp(o, key = null, fresh = false) {
   const ok = listingFilter(o), jobs = [];
   for (const s of o.stores) for (const c of DATA.deck) {
     const id = mk(s, c.key), e = MEM.get(id);
-    if (!e?.more || FILLING.has(id)) continue;
+    if (!e?.more || FILLING.has(id) || (OFF.has(c.key) && c.key !== key)) continue;
     // printings beyond the cut-off may cost the same as the last one listed, and be foil → at that price count foils only
     const last = Math.max(...e.listings.map(l => l.price));
     const enough = e.listings.filter(l => ok(l) && (l.price < last || l.foil)).reduce((a, l) => a + l.qty, 0) >= c.qty;
@@ -698,7 +701,6 @@ async function search(fresh = false) {
   const {deck, skipped} = parseDeck(o.decklist, o.include_maybe, o.include_basics);
   if (!deck.length) { showError("ไม่เจอการ์ดใน decklist", "ใส่ทีละบรรทัดแบบ “4 Lightning Bolt” (basic land ข้ามให้อัตโนมัติ)"); return; }
   save();
-  REMOVED.length = 0; undoBar();
   DATA = {deck, skipped, stores:o.stores, errors:{}};
 
   const jobs = [], prog = {};
@@ -761,44 +763,15 @@ async function search(fresh = false) {
 }
 $("#f").addEventListener("submit", e => { e.preventDefault(); search(false); });
 
-/* ═════════ remove a card (✕) ═════════
-   Takes its lines out of the decklist box, so the box always shows what is being bought. */
-const REMOVED = [];                // undo stack: {card, at, lines:[[lineNo, text]]}
-function removeCard(key) {
-  const at = DATA.deck.findIndex(c => c.key === key);
-  if (at < 0) return;
-  const lines = [], keep = [];
-  $("#deck").value.split("\n").forEach((l, i) =>
-    parseDeck(l, true, true).deck[0]?.key === key ? lines.push([i, l]) : keep.push(l));
-  REMOVED.push({card:DATA.deck[at], at, lines});
-  $("#deck").value = keep.join("\n");
-  if (MODAL) closeArtModal();
-  setDeck(DATA.deck.filter(c => c.key !== key));
+/* ═════════ switch a card off ═════════
+   It stays in the decklist and keeps its prices, but is left out of the plan until switched back on. */
+function toggleCard(key) {
+  if (OFF.has(key)) OFF.delete(key); else OFF.add(key);
+  save(); render(opts()); if (MODAL) renderModal();
+  (MODAL ? $("#modal-root") : $("#out")).querySelector(`[data-tog="${CSS.escape(key)}"]`)?.focus({preventScroll:true});
+  topUp(opts());
 }
-function undoRemove() {
-  const u = REMOVED.pop();
-  if (!u || !DATA) return;
-  const text = $("#deck").value, all = text ? text.split("\n") : [];
-  for (const [i, l] of u.lines) all.splice(i, 0, l);
-  $("#deck").value = all.join("\n");
-  const deck = DATA.deck.filter(c => c.key !== u.card.key);
-  deck.splice(u.at, 0, u.card);
-  setDeck(deck);
-}
-function setDeck(deck) {
-  DATA = {...DATA, deck};
-  deckInfo(); save(); undoBar();
-  if (deck.length) { render(opts()); topUp(opts()); } else renderIntro();
-}
-function undoBar() {
-  $("#undo")?.remove();
-  const u = REMOVED.at(-1);
-  if (!u) return;
-  const d = document.createElement("div"); d.id = "undo"; d.setAttribute("role", "status");
-  d.innerHTML = `<span>เอา ${esc(u.card.name)} ออกแล้ว</span><button type="button" data-undo>เลิกทำ${REMOVED.length > 1 ? ` (${REMOVED.length})` : ""}</button><button type="button" data-undo-close aria-label="ปิด">✕</button>`;
-  document.body.append(d);
-}
-const xBtn = (key, name) => `<button type="button" class="rm" data-rm="${esc(key)}" title="เอาออกจากเด็ค" aria-label="เอา ${esc(name)} ออกจากเด็ค">✕</button>`;
+const switchBtn = (key, name) => `<button type="button" class="tog" role="switch" aria-checked="${!OFF.has(key)}" data-tog="${esc(key)}" title="${OFF.has(key) ? "เปิดกลับเข้าแผน" : "ปิดไว้ ไม่เอาเข้าแผน"}" aria-label="เอา ${esc(name)} เข้าแผน"><i></i></button>`;
 
 function staleBanner() {
   if ($("#stale")) return;
@@ -866,7 +839,7 @@ function pocketHtml(p, i, r) {
       ${chips ? `<span class="chips">${chips}</span>` : ""}
       <div class="cap"><div class="n">${esc(title)}</div><div class="s">${esc(p.set_name)}</div></div>
     </a>
-    ${xBtn(p.card, p.card_name)}
+    ${switchBtn(p.card, p.card_name)}
     ${avail.length ? `<button type="button" class="pocket-act ${locked ? "locked" : ""}" data-pick="${esc(p.card)}">${actLabel}</button>` : ""}
   </div>`;
 }
@@ -920,7 +893,7 @@ function renderCompare(o, r) {
       </td>`;
     }).join("");
 
-    return `<tr>
+    return `<tr class="${OFF.has(c.key) ? "off" : ""}">
       <td class="sticky-c">
         <div class="cmp-card">
           <img class="cmp-thumb" loading="lazy" src="${esc(thumb)}" alt="" data-fb="${esc(scry(c.name))}" onerror="imgFail(this)">
@@ -932,7 +905,7 @@ function renderCompare(o, r) {
                 : `<span style="color:var(--miss)">ไม่มีของ</span>`}
             </div>
           </div>
-          ${xBtn(c.key, c.name)}
+          ${switchBtn(c.key, c.name)}
         </div>
       </td>
       ${cells}
@@ -996,10 +969,24 @@ function render(o) {
       <div class="page"><div class="pockets">${r.missing.map(m => {
         const avail = r.allBy[m.key] || [];
         const locked = r.lockedKeys.has(m.key);
-        return `<div class="pocket missing deal" style="--i:${i++}"><span class="qty">ขาด ${m.qty}</span>${xBtn(m.key, m.name)}
+        return `<div class="pocket missing deal" style="--i:${i++}"><span class="qty">ขาด ${m.qty}</span>${switchBtn(m.key, m.name)}
           <div class="sleeve"><img loading="lazy" alt="${esc(m.name)}" src="${scry(m.name)}" onerror="imgFail(this)"></div>
           <div class="cap"><div class="n">${esc(m.name)}</div><div class="s">${locked ? "สต็อกอาร์ตที่เลือกไม่พอ" : "ไม่มีในร้านที่เลือก"}</div></div>
           ${avail.length ? `<button type="button" class="pocket-act ${locked ? "locked" : ""}" data-pick="${esc(m.key)}">${locked ? "★ แก้ไขอาร์ตที่เลือก" : `ดูตัวเลือก (${avail.length})`}</button>` : ""}
+        </div>`;
+      }).join("")}
+      </div></div></section>` : "";
+
+  const offCards = DATA.deck.filter(c => OFF.has(c.key));
+  const off = offCards.length ? `<section class="binder missing">
+      <div class="tabhead"><div class="tab"><h2>ปิดไว้</h2><span>${offCards.reduce((a, c) => a + c.qty, 0)} ใบ · ไม่คิดในแผน</span></div>
+        <div class="acts"><button class="btn" data-all-on>เปิดทั้งหมด</button></div></div>
+      <div class="page"><div class="pockets">${offCards.map(c => {
+        const best = r.allBy[c.key]?.[0];
+        return `<div class="pocket off" style="--i:${i++}"><span class="qty">${c.qty}×</span>${switchBtn(c.key, c.name)}
+          <div class="sleeve"><img loading="lazy" alt="${esc(c.name)}" src="${esc(best?.image || scry(c.name))}" data-fb="${esc(scry(c.name))}" onerror="imgFail(this)"></div>
+          <div class="cap"><div class="n">${esc(c.name)}</div><div class="s">${best ? `เริ่ม ${baht(best.price)} · ${SHORT[best.store]}` : "ไม่มีในร้านที่เลือก"}</div></div>
+          ${best ? `<button type="button" class="pocket-act" data-pick="${esc(c.key)}">ดูตัวเลือก</button>` : ""}
         </div>`;
       }).join("")}
       </div></div></section>` : "";
@@ -1028,7 +1015,7 @@ function render(o) {
   const mainBody = VIEW === "compare"
     ? renderCompare(o, r)
     : `<div class="layout">
-        <div>${binders || ""}${missing}</div>
+        <div>${binders || ""}${missing}${off}</div>
         <div class="side">
           <div class="box"><h3>ถ้าซื้อร้านเดียว</h3>${cmp}
             <p>แผนจะเลือกให้ได้การ์ดครบที่สุดก่อน แล้วค่อยหาราคาต่ำสุด เปลี่ยนค่าส่งหรือสภาพทางซ้ายได้ ผลจะอัปเดตทันที</p></div>
@@ -1129,7 +1116,7 @@ function renderModal() {
     <div class="modal" role="dialog" aria-modal="true" aria-label="เลือกอาร์ตและเทียบราคา ${esc(card.name)}">
       <div class="modal-hd">
         <h2>${esc(card.name)} <span>ต้องการ ${card.qty} ใบ</span></h2>
-        <button type="button" class="btn" data-rm="${esc(card.key)}" style="margin-left:auto">เอาใบนี้ออก</button>
+        <span class="tog-l">${OFF.has(card.key) ? "ปิดไว้" : "อยู่ในแผน"} ${switchBtn(card.key, card.name)}</span>
         <button type="button" class="modal-close" id="m-close" aria-label="ปิด">✕</button>
       </div>
       <div class="modal-status">${statusHtml}</div>
@@ -1161,10 +1148,9 @@ document.addEventListener("click", e => {
   const v = e.target.closest("[data-view]");
   if (v && DATA) { VIEW = v.dataset.view; render(opts()); return; }
   if (e.target.closest("[data-clear-locks]") && DATA) { LOCKS.clear(); render(opts()); return; }
-  if (e.target.closest("[data-undo]")) { undoRemove(); return; }
-  if (e.target.closest("[data-undo-close]")) { REMOVED.length = 0; undoBar(); return; }
-  const rm = e.target.closest("[data-rm]");
-  if (rm && DATA) { removeCard(rm.dataset.rm); return; }
+  if (e.target.closest("[data-all-on]") && DATA) { OFF.clear(); save(); render(opts()); topUp(opts()); return; }
+  const tog = e.target.closest("[data-tog]");
+  if (tog && DATA) { toggleCard(tog.dataset.tog); return; }
   const pk = e.target.closest("[data-pick]");
   if (pk && DATA) { openArtModal(pk.dataset.pick); return; }
   const ms = e.target.closest("[data-mstore]");
